@@ -3,12 +3,12 @@ import { Login } from './pages/Login';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import Citas from './pages/Citas';
 import Finanzas from './pages/Finanzas';
+import Reportes from './pages/Reportes';
 
 // Páginas de ejemplo
 function Dashboard() { return <h2>Bienvenido al Panel Principal</h2>; }
 function Inventario() { return <h2>Gestión de Inventario</h2>; }
 function Clientes() { return <h2>Gestión de Clientes</h2>; }
-
 
 // Componente Layout con menú de navegación
 function Layout() {
@@ -27,7 +27,8 @@ function Layout() {
                     <Link to="/citas" style={{ color: '#fff', textDecoration: 'none', fontWeight: 'bold' }}>Agenda</Link>
                     <Link to="/inventario" style={{ color: '#fff', textDecoration: 'none' }}>Inventario</Link>
                     <Link to="/clientes" style={{ color: '#fff', textDecoration: 'none' }}>Clientes</Link>
-                    <Link to="/finanzas" style={{ color: '#fff', textDecoration: 'none' }}>Finanzas</Link> {/* <-- Botón añadido */}
+                    <Link to="/finanzas" style={{ color: '#fff', textDecoration: 'none' }}>Finanzas</Link>
+                    <Link to="/reportes" style={{ color: '#fff', textDecoration: 'none' }}>Reportes</Link>
                 </nav>
                 <button
                     onClick={handleLogout}
@@ -60,6 +61,7 @@ function App() {
                         <Route path="/clientes" element={<Clientes />} />
                         <Route path="/citas" element={<Citas />} />
                         <Route path="/finanzas" element={<Finanzas />} />
+                        <Route path="/reportes" element={<Reportes />} />
                     </Route>
                 </Route>
             </Routes>
