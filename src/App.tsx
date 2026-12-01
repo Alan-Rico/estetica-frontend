@@ -4,10 +4,10 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import Citas from './pages/Citas';
 import Finanzas from './pages/Finanzas';
 import Reportes from './pages/Reportes';
+import Inventario from './pages/Inventario';
 
 // Páginas de ejemplo
 function Dashboard() { return <h2>Bienvenido al Panel Principal</h2>; }
-function Inventario() { return <h2>Gestión de Inventario</h2>; }
 function Clientes() { return <h2>Gestión de Clientes</h2>; }
 
 // Componente Layout con menú de navegación
