@@ -1,4 +1,4 @@
-import { useState, useEffect, CSSProperties, FormEvent } from 'react';
+import { useState, useEffect, type CSSProperties, type FormEvent } from 'react';
 
 interface Cita {
   id?: number;

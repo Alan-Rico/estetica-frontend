@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export const Login = () => {
@@ -8,7 +8,7 @@ export const Login = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
     setLoading(true);
@@ -36,7 +36,7 @@ export const Login = () => {
       localStorage.setItem('token', data.jwt);
       navigate('/');
     } catch (err) {
-      setError(err.message || 'Error al conectar con el servidor');
+      setError(err instanceof Error ? err.message : 'Error al conectar con el servidor');
     } finally {
       setLoading(false);
     }
@@ -80,7 +80,7 @@ export const Login = () => {
   );
 };
 
-const styles = {
+const styles: Record<string, CSSProperties> = {
   container: { display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', backgroundColor: '#f3f4f6' },
   card: { backgroundColor: '#fff', padding: '2rem', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', width: '320px' },
   group: { marginBottom: '1rem', display: 'flex', flexDirection: 'column' },

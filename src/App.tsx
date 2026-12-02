@@ -1,16 +1,27 @@
 import { BrowserRouter, Routes, Route, Link, Outlet } from 'react-router-dom';
 import { Login } from './pages/Login';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import Citas from './pages/Citas';
+import { RadarRetoqueCard } from './components/RadarRetoqueCard';
+import Citas from './pages/Citas.jsx';
 import Finanzas from './pages/Finanzas';
 import Reportes from './pages/Reportes';
 import Inventario from './pages/Inventario';
 
-// Páginas de ejemplo
-function Dashboard() { return <h2>Bienvenido al Panel Principal</h2>; }
-function Clientes() { return <h2>Gestión de Clientes</h2>; }
+function Dashboard() {
+    return (
+        <div>
+            <h2>Bienvenido al Panel Principal</h2>
+            <div style={{ marginTop: '1.5rem' }}>
+                <RadarRetoqueCard />
+            </div>
+        </div>
+    );
+}
 
-// Componente Layout con menú de navegación
+function Clientes() {
+    return <h2>Gestión de Clientes</h2>;
+}
+
 function Layout() {
     const handleLogout = () => {
         localStorage.removeItem('token');
@@ -19,7 +30,6 @@ function Layout() {
 
     return (
         <div style={{ display: 'flex', minHeight: '100vh', fontFamily: 'sans-serif' }}>
-            {/* Barra lateral de navegación */}
             <aside style={{ width: '200px', backgroundColor: '#1e293b', color: '#fff', padding: '1.5rem' }}>
                 <h3 style={{ fontSize: '1.2rem', marginBottom: '2rem' }}>Estética App</h3>
                 <nav style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -37,8 +47,6 @@ function Layout() {
                     Cerrar Sesión
                 </button>
             </aside>
-
-            {/* Contenido dinámico según la ruta */}
             <main style={{ flex: 1, padding: '2rem', backgroundColor: '#f8fafc' }}>
                 <Outlet />
             </main>
@@ -50,10 +58,7 @@ function App() {
     return (
         <BrowserRouter>
             <Routes>
-                {/* Ruta pública */}
                 <Route path="/login" element={<Login />} />
-
-                {/* Rutas protegidas por JWT */}
                 <Route element={<ProtectedRoute />}>
                     <Route element={<Layout />}>
                         <Route path="/" element={<Dashboard />} />

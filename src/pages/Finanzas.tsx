@@ -11,7 +11,7 @@ interface Gasto {
 
 export default function Finanzas() {
     const [gastos, setGastos] = useState<Gasto[]>([]);
-    const [ventasTotales, setVentasTotales] = useState<number>(15000); // MOCK: Conectar con API de Ventas posteriormente
+    const ventasTotales = 15000; // MOCK: Conectar con API de Ventas posteriormente
     const [nuevoConcepto, setNuevoConcepto] = useState('');
     const [nuevoMonto, setNuevoMonto] = useState('');
     const [nuevaFecha, setNuevaFecha] = useState(new Date().toISOString().split('T')[0]);
