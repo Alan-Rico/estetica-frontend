@@ -6,6 +6,7 @@ import Citas from './pages/Citas.jsx';
 import Finanzas from './pages/Finanzas';
 import Reportes from './pages/Reportes';
 import Inventario from './pages/Inventario';
+import Clientes from './pages/Clientes';
 
 function Dashboard() {
     return (
@@ -16,10 +17,6 @@ function Dashboard() {
             </div>
         </div>
     );
-}
-
-function Clientes() {
-    return <h2>Gestión de Clientes</h2>;
 }
 
 function Layout() {
