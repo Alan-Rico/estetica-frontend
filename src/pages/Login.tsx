@@ -13,27 +13,40 @@ export const Login = () => {
     setError('');
     setLoading(true);
 
+    const cleanUsername = username.trim();
+
     try {
       const response = await fetch('http://localhost:8080/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username: cleanUsername, password }),
       });
 
-      if (!response.ok) throw new Error('Credenciales incorrectas');
+      const data: unknown = await response.json().catch(() => null);
 
-      const data: unknown = await response.json();
+      if (!response.ok) {
+        const backendMessage =
+            typeof data === 'object' &&
+            data !== null &&
+            'message' in data &&
+            typeof data.message === 'string' &&
+            data.message.trim() !== ''
+                ? data.message
+                : 'Usuario o contraseña incorrectos';
+        throw new Error(backendMessage);
+      }
+
       if (
-        typeof data !== 'object' ||
-        data === null ||
-        !('jwt' in data) ||
-        typeof data.jwt !== 'string' ||
-        data.jwt.trim() === ''
+          typeof data !== 'object' ||
+          data === null ||
+          !('jwt' in data) ||
+          typeof data.jwt !== 'string' ||
+          data.jwt.trim() === ''
       ) {
         throw new Error('La respuesta no contiene un token válido');
       }
 
-      localStorage.setItem('token', data.jwt);
+      localStorage.setItem('token', data.jwt.trim());
       navigate('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al conectar con el servidor');
@@ -41,7 +54,6 @@ export const Login = () => {
       setLoading(false);
     }
   };
-
   return (
     <div style={styles.container}>
       <form onSubmit={handleSubmit} style={styles.card}>
