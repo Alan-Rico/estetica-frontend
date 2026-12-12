@@ -1,5 +1,6 @@
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Scissors, User, Lock, AlertCircle, ArrowRight } from 'lucide-react';
 
 export const Login = () => {
   const [username, setUsername] = useState('');
@@ -54,71 +55,94 @@ export const Login = () => {
       setLoading(false);
     }
   };
+
   return (
-    <div style={styles.container}>
-      <form onSubmit={handleSubmit} style={styles.card}>
-        <h2 style={{ textAlign: 'center', marginBottom: '1.5rem', color: '#1f2937' }}>Iniciar Sesión</h2>
-        {error && <p style={styles.error}>{error}</p>}
-        
-        <div style={styles.group}>
-          <label style={styles.label}>Usuario</label>
-          <input 
-            type="text" 
-            required 
-            value={username} 
-            onChange={(e) => setUsername(e.target.value)} 
-            style={styles.input}
-            placeholder="Usuario"
-          />
-        </div>
+      <div className="min-h-screen bg-crema text-carbon flex flex-col justify-center items-center px-4 py-12">
+        <div className="w-full max-w-sm">
+          {/* Identidad minimalista superior */}
+          <div className="flex flex-col items-center text-center mb-8">
+            <div className="w-12 h-12 rounded-xl bg-espresso text-crema flex items-center justify-center mb-4">
+              <Scissors className="w-5 h-5" strokeWidth={1.75} />
+            </div>
+            <p className="text-[11px] uppercase tracking-[0.22em] text-caramelo font-medium">
+              Gestión & Agenda
+            </p>
+            <h1 className="text-2xl font-semibold tracking-tight text-carbon mt-1">
+              Estética Unisex
+            </h1>
+          </div>
 
-        <div style={styles.group}>
-          <label style={styles.label}>Contraseña</label>
-          <input 
-            type="password" 
-            required 
-            value={password} 
-            onChange={(e) => setPassword(e.target.value)} 
-            style={styles.input}
-            placeholder="••••••••"
-          />
-        </div>
+          {/* Tarjeta del formulario */}
+          <form
+              onSubmit={handleSubmit}
+              className="bg-marfil border border-arena rounded-2xl p-7 sm:p-8 space-y-5"
+          >
+            <div className="border-b border-arena pb-4">
+              <h2 className="text-lg font-medium text-carbon">Iniciar Sesión</h2>
+              <p className="text-xs text-cafe mt-0.5">
+                Ingresa tus credenciales para acceder al panel.
+              </p>
+            </div>
 
-        <button type="submit" disabled={loading} style={styles.button}>
-          {loading ? 'Cargando...' : 'Entrar'}
-        </button>
-      </form>
-    </div>
+            {error && (
+                <div className="flex items-start gap-2.5 bg-vino-bg border border-vino/20 text-vino text-xs rounded-lg p-3.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="username" className="block text-xs font-medium text-cafe">
+                Usuario
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-cafe-claro absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                    id="username"
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Tu usuario"
+                    className="w-full min-h-[48px] bg-crema border border-arena rounded-lg pl-10 pr-3.5 text-sm text-carbon placeholder:text-cafe-claro focus:outline-none focus:border-espresso focus:bg-marfil transition-colors"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="password" className="block text-xs font-medium text-cafe">
+                Contraseña
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-cafe-claro absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                    id="password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full min-h-[48px] bg-crema border border-arena rounded-lg pl-10 pr-3.5 text-sm text-carbon placeholder:text-cafe-claro focus:outline-none focus:border-espresso focus:bg-marfil transition-colors"
+                />
+              </div>
+            </div>
+
+            <button
+                type="submit"
+                disabled={loading}
+                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-espresso text-crema text-sm font-medium rounded-lg hover:bg-espresso-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+            >
+              <span>{loading ? 'Ingresando...' : 'Entrar'}</span>
+              {!loading && <ArrowRight className="w-4 h-4" />}
+            </button>
+          </form>
+
+          <p className="text-center text-[11px] text-cafe-claro mt-6">
+            Acceso exclusivo para personal autorizado
+          </p>
+        </div>
+      </div>
   );
-};
-
-const styles: Record<string, CSSProperties> = {
-  container: { display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', backgroundColor: '#f3f4f6' },
-  card: { backgroundColor: '#fff', padding: '2rem', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', width: '320px' },
-  group: { marginBottom: '1rem', display: 'flex', flexDirection: 'column' },
-  label: { fontSize: '0.875rem', fontWeight: '500', color: '#374151', marginBottom: '0.25rem' },
-  
-  input: { 
-    padding: '8px 12px', 
-    border: '1px solid #d1d5db', 
-    borderRadius: '4px', 
-    outline: 'none', 
-    fontSize: '0.95rem',
-    minHeight: '48px' // <--- Accesibilidad táctil
-  },
-  
-  button: { 
-    padding: '10px', 
-    backgroundColor: '#4f46e5', 
-    color: '#fff', 
-    border: 'none', 
-    borderRadius: '4px', 
-    cursor: 'pointer', 
-    fontWeight: 'bold', 
-    width: '100%', 
-    marginTop: '0.5rem',
-    minHeight: '48px' // <--- Accesibilidad táctil
-  },
-  
-  error: { color: 'red', fontSize: '0.85rem', marginBottom: '1rem', textAlign: 'center' }
 };

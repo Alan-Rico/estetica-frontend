@@ -1,6 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { leerServiciosRealizadosStorage } from '../components/RegistroServicioRealizado';
 import axios from 'axios';
-import { DollarSign, TrendingDown, TrendingUp, PlusCircle } from 'lucide-react';
+import {
+    Wallet,
+    TrendingDown,
+    TrendingUp,
+    PlusCircle,
+    AlertCircle,
+    CheckCircle2,
+    Receipt,
+} from 'lucide-react';
 
 interface Gasto {
     idGasto: number;
@@ -11,12 +20,35 @@ interface Gasto {
 
 export default function Finanzas() {
     const [gastos, setGastos] = useState<Gasto[]>([]);
-    const ventasTotales = 15000; // MOCK: Conectar con API de Ventas posteriormente
+    const [ingresosServicios, setIngresosServicios] = useState<number>(() =>
+        leerServiciosRealizadosStorage().reduce((sum, item) => sum + item.precioCobrado, 0)
+    );
+
+    useEffect(() => {
+        const sincronizarIngresos = () => {
+            const total = leerServiciosRealizadosStorage().reduce(
+                (sum, item) => sum + item.precioCobrado,
+                0
+            );
+            setIngresosServicios(total);
+        };
+
+        window.addEventListener('estetica-servicios-realizados-actualizados', sincronizarIngresos);
+        window.addEventListener('storage', sincronizarIngresos);
+        return () => {
+            window.removeEventListener('estetica-servicios-realizados-actualizados', sincronizarIngresos);
+            window.removeEventListener('storage', sincronizarIngresos);
+        };
+    }, []);
+
+    const ventasTotales = ingresosServicios;
     const [nuevoConcepto, setNuevoConcepto] = useState('');
     const [nuevoMonto, setNuevoMonto] = useState('');
     const [nuevaFecha, setNuevaFecha] = useState(new Date().toISOString().split('T')[0]);
+    const [guardando, setGuardando] = useState(false);
+    const [error, setError] = useState('');
+    const [exito, setExito] = useState('');
 
-    // Cargar gastos al montar el componente
     useEffect(() => {
         cargarGastos();
     }, []);
@@ -25,31 +57,44 @@ export default function Finanzas() {
         try {
             const token = localStorage.getItem('token');
             const res = await axios.get('http://localhost:8080/api/v1/gastos', {
-                headers: { Authorization: `Bearer ${token?.trim()}` }
+                headers: { Authorization: `Bearer ${token?.trim()}` },
             });
             setGastos(res.data);
-        } catch (error) {
-            console.error("Error al cargar gastos:", error);
+        } catch (err) {
+            console.error('Error al cargar gastos:', err);
+            setError('No se pudo cargar el historial de gastos.');
         }
     };
 
-    const registrarGasto = async (e: React.FormEvent) => {
+    const registrarGasto = async (e: FormEvent) => {
         e.preventDefault();
+        setError('');
+        setExito('');
+        setGuardando(true);
+
         try {
             const token = localStorage.getItem('token');
-            await axios.post('http://localhost:8080/api/v1/gastos', {
-                concepto: nuevoConcepto,
-                monto: parseFloat(nuevoMonto),
-                fecha: nuevaFecha
-            }, {
-                headers: { Authorization: `Bearer ${token?.trim()}` }
-            });
+            await axios.post(
+                'http://localhost:8080/api/v1/gastos',
+                {
+                    concepto: nuevoConcepto.trim(),
+                    monto: parseFloat(nuevoMonto),
+                    fecha: nuevaFecha,
+                },
+                {
+                    headers: { Authorization: `Bearer ${token?.trim()}` },
+                }
+            );
             setNuevoConcepto('');
             setNuevoMonto('');
             setNuevaFecha(new Date().toISOString().split('T')[0]);
+            setExito('Gasto registrado correctamente.');
             cargarGastos();
-        } catch (error) {
-            console.error("Error al registrar gasto:", error);
+        } catch (err) {
+            console.error('Error al registrar gasto:', err);
+            setError('No se pudo registrar el gasto. Verifica los datos e intenta de nuevo.');
+        } finally {
+            setGuardando(false);
         }
     };
 
@@ -57,82 +102,166 @@ export default function Finanzas() {
     const gananciaNeta = ventasTotales - gastosTotales;
 
     return (
-        <div className="pb-24">
-            {/* Header */}
-            <div className="bg-emerald-600 text-white p-6 shadow-md mb-6 lg:px-12">
-                <div className="max-w-7xl mx-auto">
-                    <h1 className="text-2xl font-bold flex items-center gap-2">
-                        <DollarSign size={28} />
-                        Finanzas y Reportes
-                    </h1>
-                    <p className="text-emerald-100 text-sm mt-1">Control de flujo de caja y ganancias</p>
+        <div className="space-y-8 pb-16">
+            {/* Encabezado minimalista */}
+            <header className="border-b border-arena pb-5">
+                <p className="text-xs uppercase tracking-[0.18em] text-caramelo font-medium">
+                    Flujo de Caja
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-semibold text-carbon tracking-tight mt-1 flex items-center gap-2.5">
+                    <Wallet className="w-6 h-6 text-espresso" strokeWidth={1.8} />
+                    <span>Finanzas</span>
+                </h1>
+                <p className="text-sm text-cafe mt-1">Control de egresos operativos y balance general</p>
+            </header>
+
+            {/* Tarjetas de Resumen */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="bg-marfil p-6 rounded-2xl border border-arena">
+                    <p className="text-cafe text-xs uppercase tracking-wider font-medium flex items-center gap-1.5">
+                        <TrendingUp size={15} className="text-caramelo" />
+                        <span>Ingresos Estimados</span>
+                    </p>
+                    <p className="text-2xl sm:text-3xl font-semibold text-carbon mt-2.5 tabular-nums">
+                        ${ventasTotales.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                </div>
+
+                <div className="bg-marfil p-6 rounded-2xl border border-arena">
+                    <p className="text-cafe text-xs uppercase tracking-wider font-medium flex items-center gap-1.5">
+                        <TrendingDown size={15} className="text-vino" />
+                        <span>Gastos (Egresos)</span>
+                    </p>
+                    <p className="text-2xl sm:text-3xl font-semibold text-vino mt-2.5 tabular-nums">
+                        ${gastosTotales.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                </div>
+
+                <div className="bg-crema-suave p-6 rounded-2xl border border-champagne">
+                    <p className="text-espresso text-xs uppercase tracking-wider font-medium">
+                        Balance Neto
+                    </p>
+                    <p
+                        className={`text-2xl sm:text-3xl font-semibold mt-2.5 tabular-nums ${
+                            gananciaNeta >= 0 ? 'text-oliva' : 'text-vino'
+                        }`}
+                    >
+                        ${gananciaNeta.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
                 </div>
             </div>
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
-                {/* Dashboard Principal */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-                    <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm">
-                        <p className="text-gray-500 text-sm font-semibold flex items-center gap-1">
-                            <TrendingUp size={16} className="text-blue-500"/> Ingresos (Ventas)
-                        </p>
-                        <p className="text-2xl font-bold text-gray-800 mt-2">${ventasTotales.toFixed(2)}</p>
-                    </div>
-                    <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm">
-                        <p className="text-gray-500 text-sm font-semibold flex items-center gap-1">
-                            <TrendingDown size={16} className="text-red-500"/> Gastos (Egresos)
-                        </p>
-                        <p className="text-2xl font-bold text-red-600 mt-2">${gastosTotales.toFixed(2)}</p>
-                    </div>
-                    <div className="bg-emerald-50 p-5 rounded-xl border border-emerald-100 shadow-sm">
-                        <p className="text-emerald-700 text-sm font-semibold">Ganancia Neta</p>
-                        <p className="text-3xl font-bold text-emerald-600 mt-2">${gananciaNeta.toFixed(2)}</p>
-                    </div>
+            {/* Registro de Gastos Diarios */}
+            <section className="bg-marfil p-6 rounded-2xl border border-arena space-y-4">
+                <div className="border-b border-arena pb-3.5">
+                    <h2 className="font-semibold text-base text-carbon flex items-center gap-2">
+                        <PlusCircle size={18} className="text-caramelo" />
+                        <span>Registrar Salida de Dinero</span>
+                    </h2>
+                    <p className="text-xs text-cafe mt-0.5">
+                        Anota compras de insumos, servicios o pagos operativos del día.
+                    </p>
                 </div>
 
-                {/* Registro de Gastos Diarios */}
-                <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm mb-8">
-                    <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
-                        <PlusCircle size={20} className="text-emerald-600" /> Registrar Salida de Dinero
-                    </h3>
-                    <form onSubmit={registrarGasto} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-                        <div>
-                            <label className="block text-sm text-gray-600 mb-1">Concepto (ej. Luz, Material)</label>
-                            <input type="text" required value={nuevoConcepto} onChange={e => setNuevoConcepto(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500" />
-                        </div>
-                        <div>
-                            <label className="block text-sm text-gray-600 mb-1">Monto ($)</label>
-                            <input type="number" step="0.01" required value={nuevoMonto} onChange={e => setNuevoMonto(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500" />
-                        </div>
-                        <div>
-                            <label className="block text-sm text-gray-600 mb-1">Fecha</label>
-                            <input type="date" required value={nuevaFecha} onChange={e => setNuevaFecha(e.target.value)} className="w-full p-2 border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500" />
-                        </div>
-                        <button type="submit" className="bg-emerald-600 text-white font-bold p-2 rounded-lg hover:bg-emerald-700 transition-colors h-[42px]">
-                            Guardar Gasto
+                {error && (
+                    <div className="flex items-center gap-2 bg-vino-bg border border-vino/20 text-vino text-xs rounded-lg p-3">
+                        <AlertCircle size={15} className="shrink-0" />
+                        <span>{error}</span>
+                    </div>
+                )}
+
+                {exito && (
+                    <div className="flex items-center gap-2 bg-oliva-bg border border-oliva/20 text-oliva text-xs rounded-lg p-3">
+                        <CheckCircle2 size={15} className="shrink-0" />
+                        <span>{exito}</span>
+                    </div>
+                )}
+
+                <form onSubmit={registrarGasto} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                    <div className="md:col-span-5 space-y-1.5">
+                        <label className="block text-xs font-medium text-cafe">
+                            Concepto (ej. Luz, Peróxido, Tintes)
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            placeholder="Descripción del gasto"
+                            value={nuevoConcepto}
+                            onChange={(e) => setNuevoConcepto(e.target.value)}
+                            className="input-editorial min-h-[46px]"
+                        />
+                    </div>
+
+                    <div className="md:col-span-3 space-y-1.5">
+                        <label className="block text-xs font-medium text-cafe">Monto ($)</label>
+                        <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            required
+                            placeholder="0.00"
+                            value={nuevoMonto}
+                            onChange={(e) => setNuevoMonto(e.target.value)}
+                            className="input-editorial min-h-[46px] tabular-nums"
+                        />
+                    </div>
+
+                    <div className="md:col-span-2 space-y-1.5">
+                        <label className="block text-xs font-medium text-cafe">Fecha</label>
+                        <input
+                            type="date"
+                            required
+                            value={nuevaFecha}
+                            onChange={(e) => setNuevaFecha(e.target.value)}
+                            className="input-editorial min-h-[46px]"
+                        />
+                    </div>
+
+                    <div className="md:col-span-2">
+                        <button type="submit" disabled={guardando} className="btn-espresso w-full min-h-[46px]">
+                            {guardando ? 'Guardando...' : 'Guardar'}
                         </button>
-                    </form>
+                    </div>
+                </form>
+            </section>
+
+            {/* Historial de Gastos */}
+            <section className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                    <h2 className="font-semibold text-base text-carbon">Últimos Gastos Registrados</h2>
+                    <span className="text-xs text-cafe tabular-nums">
+            {gastos.length} {gastos.length === 1 ? 'movimiento' : 'movimientos'}
+          </span>
                 </div>
 
-                {/* Historial de Gastos */}
-                <h3 className="font-bold text-gray-800 mb-4">Últimos Gastos Registrados</h3>
-                <div className="space-y-3">
-                    {gastos.length === 0 ? (
-                        <p className="text-gray-500 text-sm">No hay gastos registrados aún.</p>
-                    ) : (
-                        gastos.map(gasto => (
-                            <div key={gasto.idGasto} className="flex justify-between items-center bg-white p-4 rounded-lg border border-gray-100 shadow-sm">
-                                <div>
-                                    <p className="font-bold text-gray-800">{gasto.concepto}</p>
-                                    <p className="text-xs text-gray-500">{gasto.fecha}</p>
+                {gastos.length === 0 ? (
+                    <div className="bg-marfil border border-arena rounded-2xl p-8 text-center">
+                        <p className="text-sm text-cafe">No hay gastos registrados aún.</p>
+                    </div>
+                ) : (
+                    <div className="bg-marfil border border-arena rounded-2xl divide-y divide-arena overflow-hidden">
+                        {gastos.map((gasto) => (
+                            <div
+                                key={gasto.idGasto}
+                                className="flex justify-between items-center p-4 sm:px-6 hover:bg-crema-suave/40 transition-colors"
+                            >
+                                <div className="flex items-center gap-3.5 min-w-0">
+                                    <div className="w-9 h-9 rounded-lg bg-crema-suave border border-arena text-cafe flex items-center justify-center shrink-0">
+                                        <Receipt size={16} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="font-medium text-carbon text-sm truncate">{gasto.concepto}</p>
+                                        <p className="text-xs text-cafe mt-0.5 tabular-nums">{gasto.fecha}</p>
+                                    </div>
                                 </div>
-                                <p className="font-bold text-red-600">-${gasto.monto.toFixed(2)}</p>
+                                <p className="font-semibold text-sm text-vino tabular-nums shrink-0 pl-4">
+                                    -${gasto.monto.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </p>
                             </div>
-                        ))
-                    )}
-                </div>
-            </div>
+                        ))}
+                    </div>
+                )}
+            </section>
         </div>
     );
 }

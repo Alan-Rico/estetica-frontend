@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   LayoutGrid,
   Loader2,
+  Plus,
 } from 'lucide-react';
 import { ChecklistResurtidoMovil } from '../components/ChecklistResurtidoMovil';
 import {
@@ -20,7 +21,7 @@ function Inventario() {
   const [cargando, setCargando] = useState(true);
   const [surtidoEnCursoId, setSurtidoEnCursoId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(
-    null
+      null
   );
 
   const token = localStorage.getItem('token') ?? '';
@@ -53,9 +54,9 @@ function Inventario() {
     setFeedback(null);
     try {
       await registrarResurtido(
-        idProducto,
-        { cantidadAgregada: 1, registrarEgreso: false },
-        token
+          idProducto,
+          { cantidadAgregada: 1, registrarEgreso: false },
+          token
       );
       const datosActualizados = await cargarProductos();
       if (datosActualizados) {
@@ -66,9 +67,9 @@ function Inventario() {
       setFeedback({
         tipo: 'error',
         texto:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo registrar el resurtido rápido.',
+            error instanceof Error
+                ? error.message
+                : 'No se pudo registrar el resurtido rápido.',
       });
     } finally {
       setSurtidoEnCursoId(null);
@@ -76,118 +77,122 @@ function Inventario() {
   };
 
   return (
-    <div className="bg-gray-100 min-h-screen pb-10">
-      {/* Header adaptable */}
-      <div className="bg-blue-600 text-white p-6 shadow-md mb-8 lg:px-12">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="space-y-8 pb-16">
+        {/* Encabezado minimalista con selector segmentado */}
+        <header className="border-b border-arena pb-5 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <Package size={28} />
-              Inventario
+            <p className="text-xs uppercase tracking-[0.18em] text-caramelo font-medium">
+              Insumos & Productos
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-semibold text-carbon tracking-tight mt-1 flex items-center gap-2.5">
+              <Package className="w-6 h-6 text-espresso" strokeWidth={1.8} />
+              <span>Inventario</span>
             </h1>
-            <p className="text-blue-100 text-sm mt-1">Gestión de stock de la estética</p>
+            <p className="text-sm text-cafe mt-1">Control de existencias y reposición rápida</p>
           </div>
 
-          <div className="flex gap-2">
+          <div className="inline-flex bg-crema-suave border border-arena rounded-xl p-1 gap-1 self-start sm:self-auto">
             <button
-              type="button"
-              onClick={() => setVista('catalogo')}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${
-                vista === 'catalogo'
-                  ? 'bg-white text-blue-700'
-                  : 'bg-blue-700 text-blue-100 hover:bg-blue-800'
-              }`}
+                type="button"
+                onClick={() => setVista('catalogo')}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    vista === 'catalogo'
+                        ? 'bg-espresso text-crema'
+                        : 'text-cafe hover:text-carbon'
+                }`}
             >
-              <LayoutGrid size={16} />
-              Catálogo
+              <LayoutGrid size={15} />
+              <span>Catálogo</span>
             </button>
             <button
-              type="button"
-              onClick={() => setVista('resurtido')}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${
-                vista === 'resurtido'
-                  ? 'bg-white text-blue-700'
-                  : 'bg-blue-700 text-blue-100 hover:bg-blue-800'
-              }`}
+                type="button"
+                onClick={() => setVista('resurtido')}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    vista === 'resurtido'
+                        ? 'bg-espresso text-crema'
+                        : 'text-cafe hover:text-carbon'
+                }`}
             >
-              <ClipboardCheck size={16} />
-              Checklist Resurtido
+              <ClipboardCheck size={15} />
+              <span>Checklist Resurtido</span>
             </button>
           </div>
-        </div>
-      </div>
+        </header>
 
-      {/* Contenedor centralizado para el contenido */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-        {feedback && vista === 'catalogo' && (
-          <div
-            className={`rounded-lg px-4 py-3 text-sm font-medium ${
-              feedback.tipo === 'ok'
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-red-50 text-red-800 border border-red-200'
-            }`}
-          >
-            {feedback.texto}
-          </div>
-        )}
+        {/* Contenido */}
+        <div className="space-y-5">
+          {feedback && vista === 'catalogo' && (
+              <div
+                  className={`rounded-xl px-4 py-3 text-xs font-medium border flex items-center gap-2 ${
+                      feedback.tipo === 'ok'
+                          ? 'bg-oliva-bg text-oliva border-oliva/20'
+                          : 'bg-vino-bg text-vino border-vino/20'
+                  }`}
+              >
+                {feedback.tipo === 'ok' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+                <span>{feedback.texto}</span>
+              </div>
+          )}
 
-        {vista === 'resurtido' ? (
-          <ChecklistResurtidoMovil token={token} />
-        ) : cargando ? (
-          <p className="text-center text-gray-500 mt-10 text-lg">Cargando productos...</p>
-        ) : productos.length === 0 ? (
-          <p className="text-center text-gray-500 mt-10 text-lg">
-            No hay productos registrados.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {productos.map((producto) => {
-              const estaSurtidoCargando = surtidoEnCursoId === producto.idProducto;
-              return (
-                <div
-                  key={producto.idProducto}
-                  className="bg-white p-5 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center hover:shadow-md transition-shadow"
-                >
-                  <div>
-                    <h3 className="font-bold text-gray-800 text-lg">{producto.nombre}</h3>
-                    <p className="text-gray-500 text-sm mb-3">
-                      SKU: {producto.codigoSku ?? 'N/A'} • $
-                      {producto.precioVenta != null ? producto.precioVenta : '0.00'}
-                    </p>
+          {vista === 'resurtido' ? (
+              <ChecklistResurtidoMovil token={token} />
+          ) : cargando ? (
+              <p className="text-center text-cafe py-12 text-sm">Cargando productos...</p>
+          ) : productos.length === 0 ? (
+              <div className="bg-marfil border border-arena rounded-2xl p-8 text-center">
+                <p className="text-sm text-cafe">No hay productos registrados en el catálogo.</p>
+              </div>
+          ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {productos.map((producto) => {
+                  const estaSurtidoCargando = surtidoEnCursoId === producto.idProducto;
+                  return (
+                      <div
+                          key={producto.idProducto}
+                          className="bg-marfil p-5 rounded-2xl border border-arena flex justify-between items-center gap-4 hover:border-champagne transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-carbon text-base truncate">
+                            {producto.nombre}
+                          </h3>
+                          <p className="text-cafe text-xs mt-1 mb-3 tabular-nums">
+                            SKU: {producto.codigoSku ?? 'N/A'} • $
+                            {producto.precioVenta != null ? producto.precioVenta.toFixed(2) : '0.00'}
+                          </p>
 
-                    {producto.alertaStockBajo ? (
-                      <span className="inline-flex items-center gap-1 bg-red-100 text-red-700 text-xs font-bold px-2 py-1 rounded-full">
-                        <AlertCircle size={14} />
-                        ¡Stock Bajo! ({producto.stockActual} disp.)
+                          {producto.alertaStockBajo ? (
+                              <span className="inline-flex items-center gap-1.5 bg-terracota-bg text-terracota text-xs font-medium px-2.5 py-1 rounded-full tabular-nums">
+                        <AlertCircle size={13} />
+                        Stock bajo ({producto.stockActual} disp.)
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 text-xs font-bold px-2 py-1 rounded-full">
-                        <CheckCircle2 size={14} />
+                          ) : (
+                              <span className="inline-flex items-center gap-1.5 bg-oliva-bg text-oliva text-xs font-medium px-2.5 py-1 rounded-full tabular-nums">
+                        <CheckCircle2 size={13} />
                         Stock OK ({producto.stockActual} disp.)
                       </span>
-                    )}
-                  </div>
+                          )}
+                        </div>
 
-                  <button
-                    type="button"
-                    disabled={estaSurtidoCargando}
-                    onClick={() => surtirRapido(producto.idProducto)}
-                    title="Agregar 1 unidad al stock"
-                    className="bg-blue-50 text-blue-600 font-bold w-12 h-12 rounded-full flex justify-center items-center hover:bg-blue-600 hover:text-white transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-                  >
-                    {estaSurtidoCargando ? (
-                      <Loader2 size={18} className="animate-spin" />
-                    ) : (
-                      '+'
-                    )}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                        <button
+                            type="button"
+                            disabled={estaSurtidoCargando}
+                            onClick={() => surtirRapido(producto.idProducto)}
+                            title="Agregar 1 unidad al stock"
+                            className="w-11 h-11 rounded-xl bg-crema-suave border border-arena text-espresso flex justify-center items-center hover:bg-espresso hover:text-crema hover:border-espresso transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                        >
+                          {estaSurtidoCargando ? (
+                              <Loader2 size={17} className="animate-spin" />
+                          ) : (
+                              <Plus size={18} />
+                          )}
+                        </button>
+                      </div>
+                  );
+                })}
+              </div>
+          )}
+        </div>
       </div>
-    </div>
   );
 }
 

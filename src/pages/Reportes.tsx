@@ -1,34 +1,38 @@
-import { useState } from "react";
+import { useState } from 'react';
+import { FileSpreadsheet, FileText, Download, CalendarRange, AlertCircle } from 'lucide-react';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(
+    /\/api\/v1\/?$/,
+    ''
+);
 
 export default function Reportes() {
-  const hoy = new Date().toISOString().split("T")[0];
+  const hoy = new Date().toISOString().split('T')[0];
   const primerDiaMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
       .toISOString()
-      .split("T")[0];
+      .split('T')[0];
 
   const [fechaInicio, setFechaInicio] = useState(primerDiaMes);
   const [fechaFin, setFechaFin] = useState(hoy);
-  const [descargando, setDescargando] = useState<"excel" | "pdf" | null>(null);
+  const [descargando, setDescargando] = useState<'excel' | 'pdf' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const descargarReporte = async (formato: "excel" | "pdf") => {
+  const descargarReporte = async (formato: 'excel' | 'pdf') => {
     setError(null);
 
     if (!fechaInicio || !fechaFin) {
-      setError("Selecciona la fecha de inicio y la fecha de fin.");
+      setError('Selecciona la fecha de inicio y la fecha de fin.');
       return;
     }
     if (fechaInicio > fechaFin) {
-      setError("La fecha de inicio no puede ser mayor que la fecha de fin.");
+      setError('La fecha de inicio no puede ser mayor que la fecha de fin.');
       return;
     }
 
     try {
       setDescargando(formato);
-      const token = localStorage.getItem("token");
-      const ruta = formato === "excel" ? "/api/v1/reportes/excel" : "/api/v1/reportes/pdf";
+      const token = localStorage.getItem('token');
+      const ruta = formato === 'excel' ? '/api/v1/reportes/excel' : '/api/v1/reportes/pdf';
       const url = `${API_BASE_URL}${ruta}?fechaInicio=${fechaInicio}&fechaFin=${fechaFin}`;
 
       const respuesta = await fetch(url, {
@@ -36,12 +40,12 @@ export default function Reportes() {
       });
 
       if (!respuesta.ok) {
-        throw new Error("No se pudo generar o descargar el reporte.");
+        throw new Error('No se pudo generar o descargar el reporte.');
       }
 
       const blob = await respuesta.blob();
-      const extension = formato === "excel" ? "xlsx" : "pdf";
-      const enlace = document.createElement("a");
+      const extension = formato === 'excel' ? 'xlsx' : 'pdf';
+      const enlace = document.createElement('a');
       const objectUrl = window.URL.createObjectURL(blob);
 
       enlace.href = objectUrl;
@@ -51,72 +55,96 @@ export default function Reportes() {
       enlace.remove();
       window.URL.revokeObjectURL(objectUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ocurrió un error al descargar.");
+      setError(err instanceof Error ? err.message : 'Ocurrió un error al descargar.');
     } finally {
       setDescargando(null);
     }
   };
 
   return (
-      <div className="p-4 sm:p-6 max-w-3xl mx-auto">
-        <h1 className="text-2xl font-bold mb-2">Reportes</h1>
-        <p className="text-sm text-gray-600 mb-6">
-          Selecciona un rango de fechas para descargar el reporte en Excel o PDF desde computadora o tablet.
-        </p>
+      <div className="space-y-8 pb-16 max-w-3xl">
+        {/* Encabezado minimalista */}
+        <header className="border-b border-arena pb-5">
+          <p className="text-xs uppercase tracking-[0.18em] text-caramelo font-medium">
+            Exportación Contable
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-carbon tracking-tight mt-1 flex items-center gap-2.5">
+            <FileSpreadsheet className="w-6 h-6 text-espresso" strokeWidth={1.8} />
+            <span>Reportes</span>
+          </h1>
+          <p className="text-sm text-cafe mt-1">
+            Descarga el corte de movimientos en hoja de cálculo o documento PDF.
+          </p>
+        </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="fechaInicio" className="text-sm font-medium">
-              Fecha de inicio
-            </label>
-            <input
-                id="fechaInicio"
-                type="date"
-                value={fechaInicio}
-                onChange={(e) => setFechaInicio(e.target.value)}
-                className="border rounded-lg px-3 py-2.5 text-base"
-            />
+        {/* Tarjeta de configuración y descarga */}
+        <section className="bg-marfil border border-arena rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="flex items-center gap-2 text-sm font-medium text-carbon border-b border-arena pb-4">
+            <CalendarRange size={17} className="text-caramelo" />
+            <span>Rango del periodo</span>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label htmlFor="fechaFin" className="text-sm font-medium">
-              Fecha de fin
-            </label>
-            <input
-                id="fechaFin"
-                type="date"
-                value={fechaFin}
-                onChange={(e) => setFechaFin(e.target.value)}
-                className="border rounded-lg px-3 py-2.5 text-base"
-            />
-          </div>
-        </div>
-
-        {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-100 text-red-800 text-sm">
-              {error}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="space-y-1.5">
+              <label htmlFor="fechaInicio" className="block text-xs font-medium text-cafe">
+                Fecha de inicio
+              </label>
+              <input
+                  id="fechaInicio"
+                  type="date"
+                  value={fechaInicio}
+                  onChange={(e) => setFechaInicio(e.target.value)}
+                  className="input-editorial min-h-[46px]"
+              />
             </div>
-        )}
 
-        <div className="flex flex-col sm:flex-row gap-3">
-          <button
-              type="button"
-              onClick={() => descargarReporte("excel")}
-              disabled={descargando !== null}
-              className="w-full sm:w-auto px-5 py-3 rounded-lg font-medium bg-emerald-600 text-white disabled:opacity-50"
-          >
-            {descargando === "excel" ? "Generando Excel..." : "Descargar Excel (.xlsx)"}
-          </button>
+            <div className="space-y-1.5">
+              <label htmlFor="fechaFin" className="block text-xs font-medium text-cafe">
+                Fecha de fin
+              </label>
+              <input
+                  id="fechaFin"
+                  type="date"
+                  value={fechaFin}
+                  onChange={(e) => setFechaFin(e.target.value)}
+                  className="input-editorial min-h-[46px]"
+              />
+            </div>
+          </div>
 
-          <button
-              type="button"
-              onClick={() => descargarReporte("pdf")}
-              disabled={descargando !== null}
-              className="w-full sm:w-auto px-5 py-3 rounded-lg font-medium bg-rose-600 text-white disabled:opacity-50"
-          >
-            {descargando === "pdf" ? "Generando PDF..." : "Descargar PDF (.pdf)"}
-          </button>
-        </div>
+          {error && (
+              <div className="flex items-center gap-2 p-3.5 rounded-xl bg-vino-bg border border-vino/20 text-vino text-xs">
+                <AlertCircle size={15} className="shrink-0" />
+                <span>{error}</span>
+              </div>
+          )}
+
+          <div className="pt-2 flex flex-col sm:flex-row gap-3.5">
+            <button
+                type="button"
+                onClick={() => descargarReporte('excel')}
+                disabled={descargando !== null}
+                className="btn-espresso min-h-[48px] px-6"
+            >
+              <FileSpreadsheet size={17} />
+              <span>
+              {descargando === 'excel' ? 'Generando Excel...' : 'Descargar Excel (.xlsx)'}
+            </span>
+              <Download size={15} className="opacity-75" />
+            </button>
+
+            <button
+                type="button"
+                onClick={() => descargarReporte('pdf')}
+                disabled={descargando !== null}
+                className="btn-outline min-h-[48px] px-6"
+            >
+              <FileText size={17} className="text-caramelo" />
+              <span>{descargando === 'pdf' ? 'Generando PDF...' : 'Descargar PDF (.pdf)'}</span>
+              <Download size={15} className="text-cafe" />
+            </button>
+          </div>
+        </section>
       </div>
   );
 }

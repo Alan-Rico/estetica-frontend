@@ -2,6 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  background-color: #f3f4f6;
+:root {
+  /* Fondos y Superficies */
+  --bg-canvas: #FAF7F2;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3EDE4;
+  --border-hairline: #E5DDD0;
+
+  /* Tipografía */
+  --text-primary: #181512;
+  --text-secondary: #6B5D52;
+  --text-muted: #9A8C80;
+
+  /* Marca y Acciones */
+  --brand-espresso: #3B281E;
+  --brand-espresso-hover: #241711;
+  --brand-caramel: #A67B5B;
+  --brand-champagne: #D9C8B4;
+
+  /* Estados Semánticos */
+  --status-success-text: #3E5C45;
+  --status-success-bg: #EBF1EC;
+  --status-warning-text: #A85A32;
+  --status-warning-bg: #F8ECE6;
+  --status-danger-text: #8C3333;
+  --status-danger-bg: #F6E9E9;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+  }
+}
+
+/* Clases reutilizables editoriales */
+@layer components {
+  .card-editorial {
+    @apply bg-marfil border border-arena rounded-xl p-6;
+  }
+
+  .btn-espresso {
+    @apply inline-flex items-center justify-center gap-2 bg-espresso text-crema text-sm font-medium px-4 py-2.5 rounded-lg transition-colors hover:bg-espresso-hover disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 bg-transparent border border-arena text-carbon text-sm font-medium px-4 py-2.5 rounded-lg transition-colors hover:bg-crema-suave;
+  }
+
+  .input-editorial {
+    @apply w-full bg-crema border border-arena rounded-lg px-3.5 py-2.5 text-sm text-carbon placeholder:text-cafe-claro focus:outline-none focus:border-espresso focus:bg-marfil transition-colors;
+  }
 }
