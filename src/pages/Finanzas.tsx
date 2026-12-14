@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { leerServiciosRealizadosStorage } from '../components/RegistroServicioRealizado';
 import axios from 'axios';
 import {
     Wallet,
@@ -18,30 +17,12 @@ interface Gasto {
     fecha: string;
 }
 
+const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api/v1').replace(/\/+$/, '');
+
 export default function Finanzas() {
     const [gastos, setGastos] = useState<Gasto[]>([]);
-    const [ingresosServicios, setIngresosServicios] = useState<number>(() =>
-        leerServiciosRealizadosStorage().reduce((sum, item) => sum + item.precioCobrado, 0)
-    );
+    const [ingresosServicios, setIngresosServicios] = useState<number>(0);
 
-    useEffect(() => {
-        const sincronizarIngresos = () => {
-            const total = leerServiciosRealizadosStorage().reduce(
-                (sum, item) => sum + item.precioCobrado,
-                0
-            );
-            setIngresosServicios(total);
-        };
-
-        window.addEventListener('estetica-servicios-realizados-actualizados', sincronizarIngresos);
-        window.addEventListener('storage', sincronizarIngresos);
-        return () => {
-            window.removeEventListener('estetica-servicios-realizados-actualizados', sincronizarIngresos);
-            window.removeEventListener('storage', sincronizarIngresos);
-        };
-    }, []);
-
-    const ventasTotales = ingresosServicios;
     const [nuevoConcepto, setNuevoConcepto] = useState('');
     const [nuevoMonto, setNuevoMonto] = useState('');
     const [nuevaFecha, setNuevaFecha] = useState(new Date().toISOString().split('T')[0]);
@@ -49,22 +30,33 @@ export default function Finanzas() {
     const [error, setError] = useState('');
     const [exito, setExito] = useState('');
 
-    useEffect(() => {
-        cargarGastos();
-    }, []);
-
-    const cargarGastos = async () => {
+    const cargarDatosFinancieros = async () => {
         try {
-            const token = localStorage.getItem('token');
-            const res = await axios.get('http://localhost:8080/api/v1/gastos', {
-                headers: { Authorization: `Bearer ${token?.trim()}` },
-            });
-            setGastos(res.data);
+            const token = localStorage.getItem('token')?.trim();
+            const headers = { Authorization: `Bearer ${token}` };
+
+            const [resGastos, resServicios] = await Promise.all([
+                axios.get<Gasto[]>(`${API_BASE}/gastos`, { headers }),
+                axios.get<{ precioCobrado: number }[]>(`${API_BASE}/servicios-realizados`, {
+                    headers,
+                }),
+            ]);
+
+            setGastos(resGastos.data);
+            const totalCobrado = resServicios.data.reduce(
+                (sum, item) => sum + (item.precioCobrado || 0),
+                0
+            );
+            setIngresosServicios(totalCobrado);
         } catch (err) {
-            console.error('Error al cargar gastos:', err);
-            setError('No se pudo cargar el historial de gastos.');
+            console.error('Error al cargar finanzas:', err);
+            setError('No se pudo cargar la información financiera.');
         }
     };
+
+    useEffect(() => {
+        void cargarDatosFinancieros();
+    }, []);
 
     const registrarGasto = async (e: FormEvent) => {
         e.preventDefault();
@@ -73,23 +65,23 @@ export default function Finanzas() {
         setGuardando(true);
 
         try {
-            const token = localStorage.getItem('token');
+            const token = localStorage.getItem('token')?.trim();
             await axios.post(
-                'http://localhost:8080/api/v1/gastos',
+                `${API_BASE}/gastos`,
                 {
                     concepto: nuevoConcepto.trim(),
                     monto: parseFloat(nuevoMonto),
                     fecha: nuevaFecha,
                 },
                 {
-                    headers: { Authorization: `Bearer ${token?.trim()}` },
+                    headers: { Authorization: `Bearer ${token}` },
                 }
             );
             setNuevoConcepto('');
             setNuevoMonto('');
             setNuevaFecha(new Date().toISOString().split('T')[0]);
             setExito('Gasto registrado correctamente.');
-            cargarGastos();
+            await cargarDatosFinancieros();
         } catch (err) {
             console.error('Error al registrar gasto:', err);
             setError('No se pudo registrar el gasto. Verifica los datos e intenta de nuevo.');
@@ -99,7 +91,7 @@ export default function Finanzas() {
     };
 
     const gastosTotales = gastos.reduce((sum, gasto) => sum + gasto.monto, 0);
-    const gananciaNeta = ventasTotales - gastosTotales;
+    const gananciaNeta = ingresosServicios - gastosTotales;
 
     return (
         <div className="space-y-8 pb-16">
@@ -120,10 +112,14 @@ export default function Finanzas() {
                 <div className="bg-marfil p-6 rounded-2xl border border-arena">
                     <p className="text-cafe text-xs uppercase tracking-wider font-medium flex items-center gap-1.5">
                         <TrendingUp size={15} className="text-caramelo" />
-                        <span>Ingresos Estimados</span>
+                        <span>Ingresos por Servicios</span>
                     </p>
                     <p className="text-2xl sm:text-3xl font-semibold text-carbon mt-2.5 tabular-nums">
-                        ${ventasTotales.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        $
+                        {ingresosServicios.toLocaleString('es-MX', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                        })}
                     </p>
                 </div>
 
@@ -133,7 +129,11 @@ export default function Finanzas() {
                         <span>Gastos (Egresos)</span>
                     </p>
                     <p className="text-2xl sm:text-3xl font-semibold text-vino mt-2.5 tabular-nums">
-                        ${gastosTotales.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        $
+                        {gastosTotales.toLocaleString('es-MX', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                        })}
                     </p>
                 </div>
 
@@ -146,7 +146,11 @@ export default function Finanzas() {
                             gananciaNeta >= 0 ? 'text-oliva' : 'text-vino'
                         }`}
                     >
-                        ${gananciaNeta.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        $
+                        {gananciaNeta.toLocaleString('es-MX', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                        })}
                     </p>
                 </div>
             </div>
@@ -255,7 +259,11 @@ export default function Finanzas() {
                                     </div>
                                 </div>
                                 <p className="font-semibold text-sm text-vino tabular-nums shrink-0 pl-4">
-                                    -${gasto.monto.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    -$
+                                    {gasto.monto.toLocaleString('es-MX', {
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2,
+                                    })}
                                 </p>
                             </div>
                         ))}

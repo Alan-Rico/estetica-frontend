@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import {
     ClipboardList,
@@ -22,41 +22,24 @@ export interface ServicioCatalogo {
 }
 
 export interface ServicioRealizadoItem {
-    id: string;
+    idServicioRealizado: number;
     idServicio: number;
     nombreServicio: string;
+    requiereFichaTecnica: boolean;
     clienteNombre: string;
     fecha: string;
-    precioBase: number;
+    precioBaseAplicado: number;
     precioCobrado: number;
-    motivoAjuste: string;
-    requiereFichaTecnica: boolean;
+    motivoAjuste: string | null;
 }
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api/v1').replace(/\/+$/, '');
-const STORAGE_KEY = 'estetica_servicios_realizados_v1';
-
-export function leerServiciosRealizadosStorage(): ServicioRealizadoItem[] {
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return [];
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
-}
-
-function guardarServiciosRealizadosStorage(items: ServicioRealizadoItem[]) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    window.dispatchEvent(new Event('estetica-servicios-realizados-actualizados'));
-}
 
 export function RegistroServicioRealizado() {
     const [catalogo, setCatalogo] = useState<ServicioCatalogo[]>([]);
-    const [registros, setRegistros] = useState<ServicioRealizadoItem[]>(() =>
-        leerServiciosRealizadosStorage()
-    );
+    const [registros, setRegistros] = useState<ServicioRealizadoItem[]>([]);
+    const [cargando, setCargando] = useState(true);
+    const [guardando, setGuardando] = useState(false);
 
     const [servicioIdSeleccionado, setServicioIdSeleccionado] = useState<string>('');
     const [clienteNombre, setClienteNombre] = useState('');
@@ -67,21 +50,31 @@ export function RegistroServicioRealizado() {
     const [error, setError] = useState('');
     const [exito, setExito] = useState('');
 
-    useEffect(() => {
-        const token = localStorage.getItem('token')?.trim();
-        if (!token) return;
+    const getHeaders = () => ({
+        Authorization: `Bearer ${(localStorage.getItem('token') ?? '').trim()}`,
+    });
 
-        axios
-            .get<ServicioCatalogo[]>(`${API_BASE}/servicios`, {
-                headers: { Authorization: `Bearer ${token}` },
-            })
-            .then((res) => {
-                setCatalogo(res.data);
-            })
-            .catch((err) => {
-                console.error('Error cargando catálogo para registro de servicio:', err);
-            });
+    const cargarDatos = useCallback(async () => {
+        try {
+            const [resCatalogo, resRealizados] = await Promise.all([
+                axios.get<ServicioCatalogo[]>(`${API_BASE}/servicios`, { headers: getHeaders() }),
+                axios.get<ServicioRealizadoItem[]>(`${API_BASE}/servicios-realizados`, {
+                    headers: getHeaders(),
+                }),
+            ]);
+            setCatalogo(resCatalogo.data);
+            setRegistros(resRealizados.data);
+        } catch (err) {
+            console.error('Error cargando servicios realizados:', err);
+            setError('No se pudo cargar la información desde el servidor.');
+        } finally {
+            setCargando(false);
+        }
     }, []);
+
+    useEffect(() => {
+        void cargarDatos();
+    }, [cargarDatos]);
 
     const handleSeleccionarServicio = (idStr: string) => {
         setServicioIdSeleccionado(idStr);
@@ -104,7 +97,7 @@ export function RegistroServicioRealizado() {
             ? Number((montoNumerico - precioBaseActual).toFixed(2))
             : 0;
 
-    const handleSubmit = (e: FormEvent) => {
+    const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         setError('');
         setExito('');
@@ -121,41 +114,56 @@ export function RegistroServicioRealizado() {
             return;
         }
 
-        const nuevoRegistro: ServicioRealizadoItem = {
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            idServicio: servicioObj.idServicio,
-            nombreServicio: servicioObj.nombre,
-            clienteNombre: clienteNombre.trim() || 'Cliente mostrador',
-            fecha,
-            precioBase: servicioObj.precioBase,
-            precioCobrado: Number(cobroFinal.toFixed(2)),
-            motivoAjuste: motivoAjuste.trim(),
-            requiereFichaTecnica: Boolean(servicioObj.requiereFichaTecnica),
-        };
+        setGuardando(true);
+        try {
+            const res = await axios.post<ServicioRealizadoItem>(
+                `${API_BASE}/servicios-realizados`,
+                {
+                    idServicio: servicioObj.idServicio,
+                    clienteNombre: clienteNombre.trim() || null,
+                    fecha,
+                    precioCobrado: Number(cobroFinal.toFixed(2)),
+                    motivoAjuste: motivoAjuste.trim() || null,
+                },
+                { headers: getHeaders() }
+            );
 
-        const actualizados = [nuevoRegistro, ...registros];
-        setRegistros(actualizados);
-        guardarServiciosRealizadosStorage(actualizados);
-
-        setClienteNombre('');
-        setMotivoAjuste('');
-        setPrecioCobrado(servicioObj.precioBase.toFixed(2));
-        setExito(
-            `Se registró "${servicioObj.nombre}" por $${nuevoRegistro.precioCobrado.toFixed(2)}.`
-        );
+            setRegistros((prev) => [res.data, ...prev]);
+            setClienteNombre('');
+            setMotivoAjuste('');
+            setPrecioCobrado(servicioObj.precioBase.toFixed(2));
+            setExito(`Se registró "${res.data.nombreServicio}" por $${res.data.precioCobrado.toFixed(2)}.`);
+        } catch (err) {
+            console.error('Error al guardar servicio realizado:', err);
+            setError(
+                axios.isAxiosError(err)
+                    ? err.response?.data?.mensaje || 'No se pudo registrar el servicio.'
+                    : 'Error al conectar con el servidor.'
+            );
+        } finally {
+            setGuardando(false);
+        }
     };
 
-    const handleEliminarRegistro = (id: string) => {
-        const actualizados = registros.filter((item) => item.id !== id);
-        setRegistros(actualizados);
-        guardarServiciosRealizadosStorage(actualizados);
+    const handleEliminarRegistro = async (idServicioRealizado: number) => {
+        try {
+            await axios.delete(`${API_BASE}/servicios-realizados/${idServicioRealizado}`, {
+                headers: getHeaders(),
+            });
+            setRegistros((prev) =>
+                prev.filter((item) => item.idServicioRealizado !== idServicioRealizado)
+            );
+        } catch (err) {
+            console.error('Error al eliminar registro:', err);
+            setError('No se pudo eliminar el registro.');
+        }
     };
 
     const totalCobrado = registros.reduce((acc, item) => acc + item.precioCobrado, 0);
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-            {/* Formulario de Registro de Servicio Ofrecido */}
+            {/* Formulario de Registro */}
             <form
                 onSubmit={handleSubmit}
                 className="lg:col-span-5 bg-marfil border border-arena rounded-2xl p-6 space-y-4"
@@ -307,9 +315,9 @@ export function RegistroServicioRealizado() {
                     </div>
                 </div>
 
-                <button type="submit" className="btn-espresso w-full min-h-[48px] mt-1">
+                <button type="submit" disabled={guardando} className="btn-espresso w-full min-h-[48px] mt-1">
                     <Plus size={17} />
-                    <span>Guardar Servicio Realizado</span>
+                    <span>{guardando ? 'Guardando...' : 'Guardar Servicio Realizado'}</span>
                 </button>
             </form>
 
@@ -318,7 +326,7 @@ export function RegistroServicioRealizado() {
                 <div className="bg-marfil border border-arena rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <p className="text-xs uppercase tracking-wider text-cafe font-medium">
-                            Acumulado registrado
+                            Ingresos acumulados por servicios
                         </p>
                         <p className="text-2xl font-semibold text-carbon mt-1 tabular-nums flex items-center gap-2">
                             <TrendingUp size={20} className="text-oliva" />
@@ -336,20 +344,23 @@ export function RegistroServicioRealizado() {
           </span>
                 </div>
 
-                {registros.length === 0 ? (
+                {cargando ? (
+                    <p className="text-sm text-cafe py-10 text-center bg-marfil border border-arena rounded-2xl">
+                        Cargando historial de servicios...
+                    </p>
+                ) : registros.length === 0 ? (
                     <div className="bg-marfil border border-arena rounded-2xl p-8 text-center">
                         <p className="text-sm text-cafe">
-                            Aún no has registrado servicios realizados. Selecciona uno en el formulario para
-                            llevar el control real de lo cobrado.
+                            Aún no hay servicios realizados registrados en la base de datos.
                         </p>
                     </div>
                 ) : (
                     <div className="space-y-3">
                         {registros.map((item) => {
-                            const diff = Number((item.precioCobrado - item.precioBase).toFixed(2));
+                            const diff = Number((item.precioCobrado - item.precioBaseAplicado).toFixed(2));
                             return (
                                 <div
-                                    key={item.id}
+                                    key={item.idServicioRealizado}
                                     className="bg-marfil border border-arena rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                                 >
                                     <div className="space-y-1 min-w-0">
@@ -368,7 +379,8 @@ export function RegistroServicioRealizado() {
                                         </div>
 
                                         <p className="text-xs text-cafe tabular-nums">
-                                            {item.clienteNombre} • {item.fecha} • Base: ${item.precioBase.toFixed(2)}
+                                            {item.clienteNombre} • {item.fecha} • Base: $
+                                            {item.precioBaseAplicado.toFixed(2)}
                                         </p>
 
                                         {item.motivoAjuste && (
@@ -384,7 +396,7 @@ export function RegistroServicioRealizado() {
                     </span>
                                         <button
                                             type="button"
-                                            onClick={() => handleEliminarRegistro(item.id)}
+                                            onClick={() => handleEliminarRegistro(item.idServicioRealizado)}
                                             title="Eliminar registro"
                                             className="p-2 rounded-lg border border-arena text-cafe hover:text-vino hover:bg-vino-bg hover:border-vino/20 transition-colors"
                                         >
