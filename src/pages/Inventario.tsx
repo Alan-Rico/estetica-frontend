@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Package,
   AlertCircle,
@@ -7,18 +7,33 @@ import {
   LayoutGrid,
   Loader2,
   Plus,
+  Search,
 } from 'lucide-react';
 import { ChecklistResurtidoMovil } from '../components/ChecklistResurtidoMovil';
 import {
-  obtenerProductos,
+  buscarProductos,
   registrarResurtido,
+  type CategoriaProducto,
   type ProductoDTO,
 } from '../services/inventarioService';
+
+type CategoriaFiltro = CategoriaProducto | 'TODOS';
+
+const CATEGORIAS: { value: CategoriaFiltro; label: string }[] = [
+  { value: 'TODOS', label: 'Todos' },
+  { value: 'TINTE', label: 'Tintes' },
+  { value: 'MAQUILLAJE', label: 'Maquillaje' },
+  { value: 'DULCE', label: 'Dulces' },
+  { value: 'INSUMO', label: 'Insumos' },
+];
 
 function Inventario() {
   const [productos, setProductos] = useState<ProductoDTO[]>([]);
   const [vista, setVista] = useState<'catalogo' | 'resurtido'>('catalogo');
   const [cargando, setCargando] = useState(true);
+  const [categoriaActiva, setCategoriaActiva] = useState<CategoriaFiltro>('TODOS');
+  const [busqueda, setBusqueda] = useState('');
+  const [busquedaAplicada, setBusquedaAplicada] = useState('');
   const [surtidoEnCursoId, setSurtidoEnCursoId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(
       null
@@ -27,8 +42,12 @@ function Inventario() {
   const token = localStorage.getItem('token') ?? '';
 
   const cargarProductos = useCallback(async () => {
+    setCargando(true);
     try {
-      const data = await obtenerProductos(token);
+      const data = await buscarProductos(token, {
+        q: busquedaAplicada || undefined,
+        categoria: categoriaActiva === 'TODOS' ? undefined : categoriaActiva,
+      });
       setProductos(data);
       return true;
     } catch (error) {
@@ -41,13 +60,24 @@ function Inventario() {
     } finally {
       setCargando(false);
     }
-  }, [token]);
+  }, [token, busquedaAplicada, categoriaActiva]);
 
   useEffect(() => {
     if (vista === 'catalogo') {
       void Promise.resolve().then(cargarProductos);
     }
   }, [vista, cargarProductos]);
+
+  const handleBuscar = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const consulta = busqueda.trim();
+    setBusqueda('');
+    if (consulta === busquedaAplicada) {
+      void cargarProductos();
+    } else {
+      setBusquedaAplicada(consulta);
+    }
+  };
 
   const surtirRapido = async (idProducto: number) => {
     setSurtidoEnCursoId(idProducto);
@@ -136,11 +166,62 @@ function Inventario() {
 
           {vista === 'resurtido' ? (
               <ChecklistResurtidoMovil token={token} />
-          ) : cargando ? (
+          ) : (
+            <>
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorías de inventario">
+                  {CATEGORIAS.map((categoria) => (
+                    <button
+                      key={categoria.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={categoriaActiva === categoria.value}
+                      onClick={() => setCategoriaActiva(categoria.value)}
+                      className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-colors ${
+                        categoriaActiva === categoria.value
+                          ? 'border-espresso bg-espresso text-crema'
+                          : 'border-arena bg-marfil text-cafe hover:border-champagne hover:text-carbon'
+                      }`}
+                    >
+                      {categoria.label}
+                    </button>
+                  ))}
+                </div>
+
+                <form onSubmit={handleBuscar} className="flex flex-col sm:flex-row gap-2">
+                  <label htmlFor="inventario-busqueda" className="sr-only">
+                    Buscar producto por nombre o código de barras
+                  </label>
+                  <div className="relative flex-1">
+                    <Search
+                      size={16}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-cafe-claro pointer-events-none"
+                    />
+                    <input
+                      id="inventario-busqueda"
+                      type="search"
+                      value={busqueda}
+                      onChange={(event) => setBusqueda(event.target.value)}
+                      onFocus={(event) => event.currentTarget.select()}
+                      autoComplete="off"
+                      placeholder="Escanea o escribe nombre / código de barras"
+                      className="input-editorial min-h-[46px] pl-10"
+                    />
+                  </div>
+                  <button type="submit" className="btn-espresso min-h-[46px] px-5">
+                    <Search size={16} />
+                    <span>Buscar</span>
+                  </button>
+                </form>
+              </div>
+
+              {cargando ? (
               <p className="text-center text-cafe py-12 text-sm">Cargando productos...</p>
           ) : productos.length === 0 ? (
               <div className="bg-marfil border border-arena rounded-2xl p-8 text-center">
-                <p className="text-sm text-cafe">No hay productos registrados en el catálogo.</p>
+                <p className="text-sm text-cafe">
+                  No se encontraron productos para esta categoría o búsqueda.
+                </p>
               </div>
           ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -159,6 +240,16 @@ function Inventario() {
                             SKU: {producto.codigoSku ?? 'N/A'} • $
                             {producto.precioVenta != null ? producto.precioVenta.toFixed(2) : '0.00'}
                           </p>
+                          {producto.codigoBarras && (
+                            <p className="text-cafe text-xs mb-2 tabular-nums">
+                              Código de barras: {producto.codigoBarras}
+                            </p>
+                          )}
+                          {producto.categoria === 'TINTE' && producto.tono && (
+                            <p className="text-cafe text-xs mb-3">
+                              Tono: {producto.tono}
+                            </p>
+                          )}
 
                           {producto.alertaStockBajo ? (
                               <span className="inline-flex items-center gap-1.5 bg-terracota-bg text-terracota text-xs font-medium px-2.5 py-1 rounded-full tabular-nums">
@@ -190,6 +281,8 @@ function Inventario() {
                   );
                 })}
               </div>
+              )}
+            </>
           )}
         </div>
       </div>

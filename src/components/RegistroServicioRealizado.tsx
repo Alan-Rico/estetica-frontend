@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type FormEvent,
+    type KeyboardEvent,
+} from 'react';
 import axios from 'axios';
 import {
     ClipboardList,
@@ -11,7 +18,17 @@ import {
     TrendingUp,
     CheckCircle2,
     AlertCircle,
+    Search,
+    ScanLine,
+    Minus,
+    X as XIcon,
 } from 'lucide-react';
+import type { Html5Qrcode } from 'html5-qrcode';
+import {
+    buscarProductos,
+    type CategoriaProducto,
+    type ProductoDTO,
+} from '../services/inventarioService';
 
 export interface ServicioCatalogo {
     idServicio: number;
@@ -35,6 +52,21 @@ export interface ServicioRealizadoItem {
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api/v1').replace(/\/+$/, '');
 
+type CategoriaCatalogo = CategoriaProducto | 'TODOS';
+
+interface InsumoSeleccionado {
+    producto: ProductoDTO;
+    cantidad: number;
+}
+
+const CATEGORIAS_PRODUCTO: { value: CategoriaCatalogo; label: string }[] = [
+    { value: 'TODOS', label: 'Todas las categorías' },
+    { value: 'TINTE', label: 'Tintes' },
+    { value: 'MAQUILLAJE', label: 'Maquillaje' },
+    { value: 'DULCE', label: 'Dulces' },
+    { value: 'INSUMO', label: 'Insumos' },
+];
+
 export function RegistroServicioRealizado() {
     const [catalogo, setCatalogo] = useState<ServicioCatalogo[]>([]);
     const [registros, setRegistros] = useState<ServicioRealizadoItem[]>([]);
@@ -47,8 +79,18 @@ export function RegistroServicioRealizado() {
     const [precioBaseActual, setPrecioBaseActual] = useState<number>(0);
     const [precioCobrado, setPrecioCobrado] = useState<string>('');
     const [motivoAjuste, setMotivoAjuste] = useState('');
+    const [productosCatalogo, setProductosCatalogo] = useState<ProductoDTO[]>([]);
+    const [categoriaProducto, setCategoriaProducto] = useState<CategoriaCatalogo>('TODOS');
+    const [consultaProducto, setConsultaProducto] = useState('');
+    const [insumosSeleccionados, setInsumosSeleccionados] = useState<InsumoSeleccionado[]>([]);
+    const [buscandoProductos, setBuscandoProductos] = useState(false);
+    const [errorCatalogo, setErrorCatalogo] = useState('');
+    const [camaraActiva, setCamaraActiva] = useState(false);
+    const [errorCamara, setErrorCamara] = useState('');
     const [error, setError] = useState('');
     const [exito, setExito] = useState('');
+    const insumosRef = useRef<InsumoSeleccionado[]>([]);
+    const lecturaProcesadaRef = useRef(false);
 
     const getHeaders = () => ({
         Authorization: `Bearer ${(localStorage.getItem('token') ?? '').trim()}`,
@@ -73,8 +115,228 @@ export function RegistroServicioRealizado() {
     }, []);
 
     useEffect(() => {
-        void cargarDatos();
+        void Promise.resolve().then(cargarDatos);
     }, [cargarDatos]);
+
+    const agregarInsumo = useCallback((producto: ProductoDTO): boolean => {
+        const cantidadActual = insumosRef.current.find(
+            (item) => item.producto.idProducto === producto.idProducto
+        )?.cantidad ?? 0;
+        if (cantidadActual >= producto.stockActual) {
+            setErrorCatalogo(
+                producto.stockActual <= 0
+                    ? `${producto.nombre} no tiene unidades disponibles.`
+                    : `Stock insuficiente para agregar ${producto.nombre}.`
+            );
+            return false;
+        }
+
+        const seleccionado = insumosRef.current.find(
+            (item) => item.producto.idProducto === producto.idProducto
+        );
+        const nuevosInsumos = seleccionado
+            ? insumosRef.current.map((item) =>
+                item.producto.idProducto === producto.idProducto
+                    ? { ...item, cantidad: item.cantidad + 1 }
+                    : item
+            )
+            : [...insumosRef.current, { producto, cantidad: 1 }];
+        insumosRef.current = nuevosInsumos;
+        setInsumosSeleccionados(nuevosInsumos);
+        setErrorCatalogo('');
+        return true;
+    }, []);
+
+    const buscarProductosCatalogo = useCallback(async (
+        consulta: string,
+        categoria: CategoriaCatalogo
+    ): Promise<boolean> => {
+        const q = consulta.trim();
+        setBuscandoProductos(true);
+        setErrorCatalogo('');
+        try {
+            const productosEncontrados = await buscarProductos(
+                (localStorage.getItem('token') ?? '').trim(),
+                {
+                    q: q || undefined,
+                    categoria: categoria === 'TODOS' ? undefined : categoria,
+                }
+            );
+            setProductosCatalogo(productosEncontrados);
+
+            const coincidenciaPorCodigo = q
+                ? productosEncontrados.find((producto) => producto.codigoBarras?.trim() === q)
+                : undefined;
+            if (coincidenciaPorCodigo) {
+                setProductosCatalogo([]);
+                agregarInsumo(coincidenciaPorCodigo);
+                return true;
+            }
+            return false;
+        } catch (err) {
+            console.error('Error al buscar productos para el servicio:', err);
+            setErrorCatalogo('No se pudo cargar el catálogo de productos.');
+            return false;
+        } finally {
+            setBuscandoProductos(false);
+        }
+    }, [agregarInsumo]);
+
+    useEffect(() => {
+        void Promise.resolve().then(() => buscarProductosCatalogo('', 'TODOS'));
+    }, [buscarProductosCatalogo]);
+
+    const handleProductoKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            event.stopPropagation();
+            const consulta = consultaProducto;
+            setConsultaProducto('');
+            void buscarProductosCatalogo(consulta, categoriaProducto);
+        }
+    };
+
+    const handleBuscarProducto = () => {
+        const consulta = consultaProducto;
+        setConsultaProducto('');
+        void buscarProductosCatalogo(consulta, categoriaProducto);
+    };
+
+    const eliminarInsumo = (productoId: number) => {
+        const nuevosInsumos = insumosRef.current.filter(
+            (item) => item.producto.idProducto !== productoId
+        );
+        insumosRef.current = nuevosInsumos;
+        setInsumosSeleccionados(nuevosInsumos);
+    };
+
+    const ajustarCantidadInsumo = (productoId: number, ajuste: number) => {
+        const itemActual = insumosRef.current.find(
+            (item) => item.producto.idProducto === productoId
+        );
+        if (!itemActual) {
+            return;
+        }
+        const nuevaCantidad = itemActual.cantidad + ajuste;
+        if (nuevaCantidad > itemActual.producto.stockActual) {
+            setErrorCatalogo(`Stock insuficiente para ${itemActual.producto.nombre}.`);
+            return;
+        }
+
+        const nuevosInsumos = nuevaCantidad < 1
+            ? insumosRef.current.filter((item) => item.producto.idProducto !== productoId)
+            : insumosRef.current.map((item) =>
+                item.producto.idProducto === productoId
+                    ? { ...item, cantidad: nuevaCantidad }
+                    : item
+            );
+        insumosRef.current = nuevosInsumos;
+        setInsumosSeleccionados(nuevosInsumos);
+        setErrorCatalogo('');
+    };
+
+    useEffect(() => {
+        if (!camaraActiva) {
+            return;
+        }
+
+        let desmontando = false;
+        let scanner: Html5Qrcode | null = null;
+        let inicioScanner: Promise<null> | null = null;
+
+        const detenerScanner = async () => {
+            if (!scanner) {
+                return;
+            }
+            if (inicioScanner) {
+                await inicioScanner.catch(() => undefined);
+            }
+            if (scanner.isScanning) {
+                await scanner.stop();
+            }
+            scanner.clear();
+        };
+
+        void Promise.resolve().then(async () => {
+            try {
+                const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
+                if (desmontando) {
+                    return;
+                }
+                scanner = new Html5Qrcode('servicio-camara-scanner', {
+                    verbose: false,
+                    formatsToSupport: [
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8,
+                        Html5QrcodeSupportedFormats.UPC_A,
+                        Html5QrcodeSupportedFormats.UPC_E,
+                        Html5QrcodeSupportedFormats.CODE_128,
+                        Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.ITF,
+                    ],
+                });
+
+                if (!window.isSecureContext && window.location.hostname !== 'localhost') {
+                    throw new Error('La cámara requiere una conexión segura (HTTPS).');
+                }
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    throw new Error('Este navegador no permite acceder a la cámara.');
+                }
+
+                const camaras = await Html5Qrcode.getCameras();
+                if (desmontando) {
+                    return;
+                }
+                if (camaras.length === 0) {
+                    setErrorCamara('No se encontró una cámara disponible en este dispositivo.');
+                    return;
+                }
+
+                lecturaProcesadaRef.current = false;
+                inicioScanner = scanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 280, height: 120 } },
+                    (codigo) => {
+                        if (desmontando || lecturaProcesadaRef.current) {
+                            return;
+                        }
+                        lecturaProcesadaRef.current = true;
+                        setCamaraActiva(false);
+                        setErrorCamara('');
+                        setConsultaProducto('');
+                        void buscarProductosCatalogo(codigo, 'TODOS').then((encontrado) => {
+                            if (!encontrado) {
+                                setErrorCatalogo(`No se encontró el código escaneado: ${codigo}`);
+                            }
+                        });
+                    },
+                    () => undefined
+                );
+                await inicioScanner;
+                if (desmontando) {
+                    await detenerScanner();
+                }
+            } catch (err) {
+                if (desmontando) {
+                    return;
+                }
+                const errorNombre = err instanceof Error ? err.name : '';
+                const detalle = err instanceof Error ? err.message : '';
+                setErrorCamara(
+                    errorNombre === 'NotAllowedError' || /permission|denied/i.test(detalle)
+                        ? 'Se negó el permiso para usar la cámara. Habilítalo en el navegador e inténtalo de nuevo.'
+                        : detalle || 'No se pudo iniciar la cámara. Verifica que esté disponible y no esté en uso.'
+                );
+            }
+        });
+
+        return () => {
+            desmontando = true;
+            void detenerScanner().catch((err: unknown) => {
+                console.error('No se pudo detener correctamente el escáner:', err);
+            });
+        };
+    }, [camaraActiva, buscarProductosCatalogo]);
 
     const handleSeleccionarServicio = (idStr: string) => {
         setServicioIdSeleccionado(idStr);
@@ -116,6 +378,7 @@ export function RegistroServicioRealizado() {
 
         setGuardando(true);
         try {
+            const insumosRegistrados = [...insumosSeleccionados];
             const res = await axios.post<ServicioRealizadoItem>(
                 `${API_BASE}/servicios-realizados`,
                 {
@@ -124,13 +387,36 @@ export function RegistroServicioRealizado() {
                     fecha,
                     precioCobrado: Number(cobroFinal.toFixed(2)),
                     motivoAjuste: motivoAjuste.trim() || null,
+                    insumosUsados: insumosSeleccionados.map((item) => ({
+                        productoId: item.producto.idProducto,
+                        cantidad: item.cantidad,
+                    })),
                 },
                 { headers: getHeaders() }
             );
 
             setRegistros((prev) => [res.data, ...prev]);
+            setProductosCatalogo((prev) =>
+                prev.map((producto) => {
+                    const insumo = insumosRegistrados.find(
+                        (item) => item.producto.idProducto === producto.idProducto
+                    );
+                    if (!insumo) {
+                        return producto;
+                    }
+                    const stockActualizado = Math.max(0, producto.stockActual - insumo.cantidad);
+                    return {
+                        ...producto,
+                        stockActual: stockActualizado,
+                        alertaStockBajo: stockActualizado <= producto.stockMinimo,
+                    };
+                })
+            );
             setClienteNombre('');
             setMotivoAjuste('');
+            insumosRef.current = [];
+            setInsumosSeleccionados([]);
+            setCamaraActiva(false);
             setPrecioCobrado(servicioObj.precioBase.toFixed(2));
             setExito(`Se registró "${res.data.nombreServicio}" por $${res.data.precioCobrado.toFixed(2)}.`);
         } catch (err) {
@@ -295,6 +581,209 @@ export function RegistroServicioRealizado() {
                         </div>
                     )}
                 </div>
+
+                <section className="rounded-xl border border-arena bg-crema-suave p-4 space-y-3.5">
+                    <div>
+                        <h3 className="text-sm font-semibold text-carbon flex items-center gap-2">
+                            <ScanLine size={16} className="text-caramelo" />
+                            Escanear o elegir productos / insumos
+                        </h3>
+                        <p className="text-xs text-cafe mt-1">
+                            Escanea el código de barras o busca por nombre y agrega lo utilizado.
+                        </p>
+                    </div>
+
+                    <div className="space-y-2.5">
+                        <label htmlFor="categoria-producto-servicio" className="block text-xs font-medium text-cafe">
+                            Categoría
+                        </label>
+                        <select
+                            id="categoria-producto-servicio"
+                            value={categoriaProducto}
+                            onChange={(event) => {
+                                const categoria = CATEGORIAS_PRODUCTO.find(
+                                    (opcion) => opcion.value === event.target.value
+                                )?.value ?? 'TODOS';
+                                setCategoriaProducto(categoria);
+                                void buscarProductosCatalogo(consultaProducto, categoria);
+                            }}
+                            className="input-editorial min-h-[42px]"
+                        >
+                            {CATEGORIAS_PRODUCTO.map((categoria) => (
+                                <option key={categoria.value} value={categoria.value}>
+                                    {categoria.label}
+                                </option>
+                            ))}
+                        </select>
+
+                        <div className="flex gap-2">
+                            <label htmlFor="buscar-producto-servicio" className="sr-only">
+                                Buscar o escanear producto por nombre o código de barras
+                            </label>
+                            <input
+                                id="buscar-producto-servicio"
+                                type="search"
+                                value={consultaProducto}
+                                onChange={(event) => setConsultaProducto(event.target.value)}
+                                onKeyDown={handleProductoKeyDown}
+                                onFocus={(event) => event.currentTarget.select()}
+                                autoComplete="off"
+                                placeholder="Código de barras o nombre"
+                                className="input-editorial min-h-[42px] flex-1"
+                            />
+                            <button
+                                type="button"
+                                disabled={buscandoProductos}
+                                onClick={handleBuscarProducto}
+                                aria-label="Buscar producto"
+                                className="w-11 min-h-[42px] shrink-0 rounded-lg bg-espresso text-crema flex items-center justify-center hover:bg-espresso/90 disabled:opacity-50"
+                            >
+                                <Search size={16} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setErrorCamara('');
+                                    setCamaraActiva((activa) => !activa);
+                                }}
+                                aria-label={camaraActiva ? 'Cerrar cámara' : 'Escanear con cámara'}
+                                title={camaraActiva ? 'Cerrar cámara' : 'Escanear con cámara'}
+                                className={`w-11 min-h-[42px] shrink-0 rounded-lg border flex items-center justify-center transition-colors ${
+                                    camaraActiva
+                                        ? 'border-vino bg-vino-bg text-vino'
+                                        : 'border-arena bg-marfil text-espresso hover:bg-crema'
+                                }`}
+                            >
+                                {camaraActiva ? <XIcon size={16} /> : <ScanLine size={17} />}
+                            </button>
+                        </div>
+                    </div>
+
+                    {(camaraActiva || errorCamara) && (
+                        <div className="rounded-lg border border-arena bg-marfil p-3 space-y-2">
+                            {camaraActiva && (
+                                <>
+                                    <div className="flex items-center justify-between gap-3">
+                                        <p className="text-xs font-medium text-carbon">Escáner de código de barras</p>
+                                        <button
+                                            type="button"
+                                            onClick={() => setCamaraActiva(false)}
+                                            className="text-xs text-cafe hover:text-carbon"
+                                        >
+                                            Cerrar visor
+                                        </button>
+                                    </div>
+                                    <div
+                                        id="servicio-camara-scanner"
+                                        className="w-full overflow-hidden rounded-md"
+                                    />
+                                </>
+                            )}
+                            {errorCamara && (
+                                <p className="text-xs text-vino" role="alert">{errorCamara}</p>
+                            )}
+                        </div>
+                    )}
+
+                    {errorCatalogo && (
+                        <p className="text-xs text-vino" role="alert">{errorCatalogo}</p>
+                    )}
+
+                    {buscandoProductos ? (
+                        <p className="text-xs text-cafe">Buscando en el catálogo...</p>
+                    ) : productosCatalogo.length > 0 ? (
+                        <div className="max-h-48 overflow-y-auto space-y-2">
+                            {productosCatalogo.map((producto) => (
+                                <div
+                                    key={producto.idProducto}
+                                    className="flex items-center justify-between gap-3 rounded-lg border border-arena bg-marfil p-3"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-carbon truncate">{producto.nombre}</p>
+                                        <p className="text-[11px] text-cafe mt-0.5">
+                                            {producto.nombreCategoria ?? 'Sin categoría'}
+                                            {producto.codigoBarras ? ` · ${producto.codigoBarras}` : ''}
+                                            {producto.categoria === 'TINTE' && producto.tono ? ` · Tono ${producto.tono}` : ''}
+                                        </p>
+                                        <p className={`text-[11px] mt-0.5 ${
+                                            producto.stockActual <= producto.stockMinimo
+                                                ? 'text-terracota'
+                                                : 'text-cafe'
+                                        }`}>
+                                            Stock disponible: {producto.stockActual}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        disabled={
+                                            producto.stockActual <= 0 ||
+                                            (insumosSeleccionados.find(
+                                                (item) => item.producto.idProducto === producto.idProducto
+                                            )?.cantidad ?? 0) >= producto.stockActual
+                                        }
+                                        onClick={() => agregarInsumo(producto)}
+                                        aria-label={`Agregar ${producto.nombre}`}
+                                        className="w-8 h-8 shrink-0 rounded-lg border border-arena text-espresso flex items-center justify-center hover:bg-espresso hover:text-crema disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                        <Plus size={16} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-xs text-cafe">No hay productos que coincidan con la búsqueda.</p>
+                    )}
+
+                    {insumosSeleccionados.length > 0 && (
+                        <div className="space-y-2 border-t border-arena pt-3">
+                            <p className="text-xs font-semibold text-carbon">Productos seleccionados</p>
+                            {insumosSeleccionados.map(({ producto, cantidad }) => (
+                                <div
+                                    key={producto.idProducto}
+                                    className="flex items-center justify-between gap-3 rounded-lg border border-arena bg-marfil p-3"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-medium text-carbon truncate">{producto.nombre}</p>
+                                        <p className="text-[11px] text-cafe">
+                                            {cantidad} de {producto.stockActual} disponible(s)
+                                        </p>
+                                        {producto.categoria === 'TINTE' && producto.tono && (
+                                            <p className="text-[11px] text-cafe">Tono {producto.tono}</p>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => ajustarCantidadInsumo(producto.idProducto, -1)}
+                                            aria-label={`Reducir cantidad de ${producto.nombre}`}
+                                            className="w-8 h-8 rounded-lg border border-arena text-cafe flex items-center justify-center hover:bg-crema"
+                                        >
+                                            <Minus size={14} />
+                                        </button>
+                                        <span className="w-6 text-center text-xs font-semibold tabular-nums">{cantidad}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => ajustarCantidadInsumo(producto.idProducto, 1)}
+                                            disabled={cantidad >= producto.stockActual}
+                                            aria-label={`Aumentar cantidad de ${producto.nombre}`}
+                                            className="w-8 h-8 rounded-lg border border-arena text-espresso flex items-center justify-center hover:bg-crema disabled:opacity-40 disabled:cursor-not-allowed"
+                                        >
+                                            <Plus size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => eliminarInsumo(producto.idProducto)}
+                                            aria-label={`Eliminar ${producto.nombre} de la selección`}
+                                            className="w-8 h-8 rounded-lg border border-arena text-vino flex items-center justify-center hover:bg-vino-bg"
+                                        >
+                                            <XIcon size={14} />
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
 
                 <div className="space-y-1.5">
                     <label className="block text-xs font-medium text-cafe">
