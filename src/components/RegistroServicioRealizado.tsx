@@ -50,13 +50,63 @@ export interface ServicioRealizadoItem {
     motivoAjuste: string | null;
 }
 
+interface AtencionDTO {
+    clienteNombre: string;
+    fecha: string;
+    precioFinalCobrado: number;
+    criterioDistribucion: string;
+    serviciosRealizados: ServicioRealizadoItem[];
+}
+
 const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api/v1').replace(/\/+$/, '');
 
 type CategoriaCatalogo = CategoriaProducto | 'TODOS';
+type TipoUso = 'INSUMO' | 'VENTA';
 
 interface InsumoSeleccionado {
     producto: ProductoDTO;
     cantidad: number;
+    tipoUso: TipoUso;
+}
+
+function esObjeto(valor: unknown): valor is Record<string, unknown> {
+    return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+}
+
+function obtenerMensajeError(error: unknown, mensajePredeterminado: string): string {
+    if (!axios.isAxiosError<unknown>(error)) {
+        return mensajePredeterminado;
+    }
+
+    const data = error.response?.data;
+    if (typeof data === 'string' && data.trim()) {
+        return data;
+    }
+    if (!esObjeto(data)) {
+        return mensajePredeterminado;
+    }
+
+    for (const campo of ['mensaje', 'message', 'detail']) {
+        const mensaje = data[campo];
+        if (typeof mensaje === 'string' && mensaje.trim()) {
+            return mensaje;
+        }
+    }
+
+    if (esObjeto(data.errores)) {
+        const errores = Object.values(data.errores).filter(
+            (mensaje): mensaje is string => typeof mensaje === 'string'
+        );
+        if (errores.length > 0) {
+            return errores.join(' ');
+        }
+    }
+
+    if (typeof data.error === 'string' && data.error.trim()) {
+        return data.error;
+    }
+
+    return mensajePredeterminado;
 }
 
 const CATEGORIAS_PRODUCTO: { value: CategoriaCatalogo; label: string }[] = [
@@ -74,9 +124,9 @@ export function RegistroServicioRealizado() {
     const [guardando, setGuardando] = useState(false);
 
     const [servicioIdSeleccionado, setServicioIdSeleccionado] = useState<string>('');
+    const [serviciosSeleccionados, setServiciosSeleccionados] = useState<ServicioCatalogo[]>([]);
     const [clienteNombre, setClienteNombre] = useState('');
     const [fecha, setFecha] = useState(() => new Date().toISOString().split('T')[0]);
-    const [precioBaseActual, setPrecioBaseActual] = useState<number>(0);
     const [precioCobrado, setPrecioCobrado] = useState<string>('');
     const [motivoAjuste, setMotivoAjuste] = useState('');
     const [productosCatalogo, setProductosCatalogo] = useState<ProductoDTO[]>([]);
@@ -134,13 +184,24 @@ export function RegistroServicioRealizado() {
         const seleccionado = insumosRef.current.find(
             (item) => item.producto.idProducto === producto.idProducto
         );
+        const tipoUso: TipoUso =
+            producto.esInsumoInterno === true || producto.esParaVenta !== true
+                ? 'INSUMO'
+                : 'VENTA';
         const nuevosInsumos = seleccionado
             ? insumosRef.current.map((item) =>
                 item.producto.idProducto === producto.idProducto
                     ? { ...item, cantidad: item.cantidad + 1 }
                     : item
             )
-            : [...insumosRef.current, { producto, cantidad: 1 }];
+            : [
+                ...insumosRef.current,
+                {
+                    producto,
+                    cantidad: 1,
+                    tipoUso,
+                },
+            ];
         insumosRef.current = nuevosInsumos;
         setInsumosSeleccionados(nuevosInsumos);
         setErrorCatalogo('');
@@ -342,21 +403,63 @@ export function RegistroServicioRealizado() {
         setServicioIdSeleccionado(idStr);
         setError('');
         setExito('');
-
-        const encontrado = catalogo.find((s) => String(s.idServicio) === idStr);
-        if (encontrado) {
-            setPrecioBaseActual(encontrado.precioBase);
-            setPrecioCobrado(encontrado.precioBase.toFixed(2));
-        } else {
-            setPrecioBaseActual(0);
-            setPrecioCobrado('');
-        }
     };
 
+    const agregarServicio = () => {
+        const servicio = catalogo.find(
+            (item) => String(item.idServicio) === servicioIdSeleccionado
+        );
+        if (!servicio) {
+            setError('Selecciona un servicio del catálogo.');
+            return;
+        }
+
+        if (serviciosSeleccionados.some((item) => item.idServicio === servicio.idServicio)) {
+            setError('Ese servicio ya está agregado a la atención.');
+            return;
+        }
+
+        const nuevosServicios = [...serviciosSeleccionados, servicio];
+        setServiciosSeleccionados(nuevosServicios);
+        setPrecioCobrado(
+            nuevosServicios.reduce((total, item) => total + item.precioBase, 0).toFixed(2)
+        );
+        setServicioIdSeleccionado('');
+        setError('');
+        setExito('');
+    };
+
+    const quitarServicio = (idServicio: number) => {
+        const nuevosServicios = serviciosSeleccionados.filter(
+            (item) => item.idServicio !== idServicio
+        );
+        setServiciosSeleccionados(nuevosServicios);
+        setPrecioCobrado(
+            nuevosServicios.reduce((total, item) => total + item.precioBase, 0).toFixed(2)
+        );
+    };
+
+    const cambiarTipoUso = (productoId: number, tipoUso: TipoUso) => {
+        const nuevosInsumos = insumosRef.current.map((item) =>
+            item.producto.idProducto === productoId ? { ...item, tipoUso } : item
+        );
+        insumosRef.current = nuevosInsumos;
+        setInsumosSeleccionados(nuevosInsumos);
+    };
+
+    const subtotalBaseServicios = serviciosSeleccionados.reduce(
+        (total, servicio) => total + servicio.precioBase,
+        0
+    );
+    const subtotalProductosVenta = insumosSeleccionados.reduce(
+        (total, item) => total + (item.tipoUso === 'VENTA' ? (item.producto.precioVenta ?? 0) * item.cantidad : 0),
+        0
+    );
+    const totalReferencia = subtotalBaseServicios + subtotalProductosVenta;
     const montoNumerico = parseFloat(precioCobrado);
     const diferenciaPrecio =
-        !Number.isNaN(montoNumerico) && servicioIdSeleccionado
-            ? Number((montoNumerico - precioBaseActual).toFixed(2))
+        !Number.isNaN(montoNumerico) && serviciosSeleccionados.length > 0
+            ? Number((montoNumerico - totalReferencia).toFixed(2))
             : 0;
 
     const handleSubmit = async (e: FormEvent) => {
@@ -364,9 +467,8 @@ export function RegistroServicioRealizado() {
         setError('');
         setExito('');
 
-        const servicioObj = catalogo.find((s) => String(s.idServicio) === servicioIdSeleccionado);
-        if (!servicioObj) {
-            setError('Selecciona un servicio del catálogo.');
+        if (serviciosSeleccionados.length === 0) {
+            setError('Agrega al menos un servicio a la atención.');
             return;
         }
 
@@ -379,23 +481,24 @@ export function RegistroServicioRealizado() {
         setGuardando(true);
         try {
             const insumosRegistrados = [...insumosSeleccionados];
-            const res = await axios.post<ServicioRealizadoItem>(
-                `${API_BASE}/servicios-realizados`,
+            const res = await axios.post<AtencionDTO>(
+                `${API_BASE}/servicios-realizados/atencion`,
                 {
-                    idServicio: servicioObj.idServicio,
                     clienteNombre: clienteNombre.trim() || null,
+                    serviciosIds: serviciosSeleccionados.map((servicio) => servicio.idServicio),
                     fecha,
-                    precioCobrado: Number(cobroFinal.toFixed(2)),
+                    precioFinalCobrado: Number(cobroFinal.toFixed(2)),
                     motivoAjuste: motivoAjuste.trim() || null,
                     insumosUsados: insumosSeleccionados.map((item) => ({
                         productoId: item.producto.idProducto,
                         cantidad: item.cantidad,
+                        tipoUso: item.tipoUso,
                     })),
                 },
                 { headers: getHeaders() }
             );
 
-            setRegistros((prev) => [res.data, ...prev]);
+            setRegistros((prev) => [...res.data.serviciosRealizados, ...prev]);
             setProductosCatalogo((prev) =>
                 prev.map((producto) => {
                     const insumo = insumosRegistrados.find(
@@ -412,20 +515,28 @@ export function RegistroServicioRealizado() {
                     };
                 })
             );
+            setServiciosSeleccionados([]);
+            setServicioIdSeleccionado('');
             setClienteNombre('');
             setMotivoAjuste('');
             insumosRef.current = [];
             setInsumosSeleccionados([]);
             setCamaraActiva(false);
-            setPrecioCobrado(servicioObj.precioBase.toFixed(2));
-            setExito(`Se registró "${res.data.nombreServicio}" por $${res.data.precioCobrado.toFixed(2)}.`);
+            setPrecioCobrado('');
+            setExito(
+                `Atención registrada para ${res.data.clienteNombre} con ${res.data.serviciosRealizados.length} ${
+                    res.data.serviciosRealizados.length === 1 ? 'servicio' : 'servicios'
+                } por $${res.data.precioFinalCobrado.toFixed(2)}.`
+            );
+            setConsultaProducto('');
+            void buscarProductosCatalogo('', categoriaProducto);
         } catch (err) {
             console.error('Error al guardar servicio realizado:', err);
-            setError(
-                axios.isAxiosError(err)
-                    ? err.response?.data?.mensaje || 'No se pudo registrar el servicio.'
-                    : 'Error al conectar con el servidor.'
-            );
+            const mensajePredeterminado =
+                axios.isAxiosError(err) && err.response?.status === 409
+                    ? 'Stock insuficiente para uno o más productos. Ajusta las cantidades del carrito e inténtalo de nuevo.'
+                    : 'No se pudo registrar la atención.';
+            setError(obtenerMensajeError(err, mensajePredeterminado));
         } finally {
             setGuardando(false);
         }
@@ -460,7 +571,7 @@ export function RegistroServicioRealizado() {
                         <span>Registrar Servicio Ofrecido</span>
                     </h2>
                     <p className="text-xs text-cafe mt-0.5">
-                        Toma el precio base del servicio y ajústalo si hubo mayor consumo de producto.
+                        Acumula los servicios realizados, agrega productos y define el precio final cobrado.
                     </p>
                 </div>
 
@@ -478,26 +589,72 @@ export function RegistroServicioRealizado() {
                     </div>
                 )}
 
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-cafe">Servicio realizado</label>
-                    <select
-                        required
-                        value={servicioIdSeleccionado}
-                        onChange={(e) => handleSeleccionarServicio(e.target.value)}
-                        className="input-editorial min-h-[46px]"
-                    >
-                        <option value="">Selecciona un servicio...</option>
-                        {catalogo.map((srv) => (
-                            <option key={srv.idServicio} value={srv.idServicio}>
-                                {srv.nombre} — Base ${srv.precioBase.toFixed(2)}
-                            </option>
-                        ))}
-                    </select>
+                <div className="space-y-2">
+                    <label className="block text-xs font-medium text-cafe">Servicios realizados</label>
+                    <div className="flex gap-2">
+                        <select
+                            value={servicioIdSeleccionado}
+                            onChange={(event) => handleSeleccionarServicio(event.target.value)}
+                            className="input-editorial min-h-[46px] flex-1"
+                        >
+                            <option value="">Selecciona un servicio...</option>
+                            {catalogo.map((srv) => (
+                                <option
+                                    key={srv.idServicio}
+                                    value={srv.idServicio}
+                                    disabled={serviciosSeleccionados.some(
+                                        (seleccionado) => seleccionado.idServicio === srv.idServicio
+                                    )}
+                                >
+                                    {srv.nombre} — Base ${srv.precioBase.toFixed(2)}
+                                </option>
+                            ))}
+                        </select>
+                        <button
+                            type="button"
+                            onClick={agregarServicio}
+                            disabled={!servicioIdSeleccionado || guardando}
+                            aria-label="Agregar servicio a la atención"
+                            className="w-12 min-h-[46px] shrink-0 rounded-lg bg-espresso text-crema flex items-center justify-center hover:bg-espresso/90 disabled:opacity-40"
+                        >
+                            <Plus size={17} />
+                        </button>
+                    </div>
+                    {serviciosSeleccionados.length > 0 && (
+                        <div className="space-y-2 rounded-lg border border-arena bg-crema p-3">
+                            {serviciosSeleccionados.map((servicio) => (
+                                <div
+                                    key={servicio.idServicio}
+                                    className="flex items-center justify-between gap-3 text-xs"
+                                >
+                                    <span className="min-w-0 truncate text-carbon">{servicio.nombre}</span>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <span className="font-medium tabular-nums">
+                                            ${servicio.precioBase.toFixed(2)}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => quitarServicio(servicio.idServicio)}
+                                            disabled={guardando}
+                                            aria-label={`Quitar ${servicio.nombre}`}
+                                            className="p-1 text-vino hover:bg-vino-bg rounded"
+                                        >
+                                            <XIcon size={14} />
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                            <div className="flex items-center justify-between border-t border-arena pt-2 text-xs font-semibold">
+                                <span>Subtotal base de servicios</span>
+                                <span className="tabular-nums">${subtotalBaseServicios.toFixed(2)}</span>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div className="space-y-1.5">
-                        <label className="block text-xs font-medium text-cafe">Cliente (opcional)</label>
+                        <label className="block text-xs font-medium text-cafe">Clienta (opcional)</label>
                         <div className="relative">
                             <User
                                 size={14}
@@ -507,7 +664,7 @@ export function RegistroServicioRealizado() {
                                 type="text"
                                 placeholder="Ej. Valeria Ruiz"
                                 value={clienteNombre}
-                                onChange={(e) => setClienteNombre(e.target.value)}
+                                onChange={(event) => setClienteNombre(event.target.value)}
                                 className="input-editorial min-h-[46px] pl-9"
                             />
                         </div>
@@ -531,13 +688,23 @@ export function RegistroServicioRealizado() {
                     </div>
                 </div>
 
-                {/* Precio Base vs Precio Final Cobrado */}
+                {/* Resumen de referencia y precio final */}
                 <div className="p-4 rounded-xl bg-crema border border-arena space-y-3">
                     <div className="flex items-center justify-between text-xs">
-                        <span className="text-cafe font-medium">Precio base de referencia:</span>
+                        <span className="text-cafe font-medium">Subtotal base de servicios:</span>
                         <span className="font-semibold text-carbon tabular-nums">
-              ${precioBaseActual.toFixed(2)}
-            </span>
+                            ${subtotalBaseServicios.toFixed(2)}
+                        </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                        <span className="text-cafe font-medium">Productos marcados como Venta:</span>
+                        <span className="font-semibold text-carbon tabular-nums">
+                            ${subtotalProductosVenta.toFixed(2)}
+                        </span>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-arena pt-2 text-xs font-semibold">
+                        <span>Total de referencia:</span>
+                        <span className="tabular-nums">${totalReferencia.toFixed(2)}</span>
                     </div>
 
                     <div className="space-y-1.5">
@@ -562,9 +729,9 @@ export function RegistroServicioRealizado() {
                         </div>
                     </div>
 
-                    {servicioIdSeleccionado && !Number.isNaN(montoNumerico) && (
+                    {serviciosSeleccionados.length > 0 && !Number.isNaN(montoNumerico) && (
                         <div className="flex items-center justify-between pt-1 text-xs tabular-nums">
-                            <span className="text-cafe">Ajuste vs. precio base:</span>
+                            <span className="text-cafe">Ajuste vs. total de referencia:</span>
                             {diferenciaPrecio > 0 ? (
                                 <span className="font-medium text-terracota bg-terracota-bg px-2.5 py-0.5 rounded-full">
                   +${diferenciaPrecio.toFixed(2)} por extra/insumo
@@ -575,7 +742,7 @@ export function RegistroServicioRealizado() {
                 </span>
                             ) : (
                                 <span className="font-medium text-oliva bg-oliva-bg px-2.5 py-0.5 rounded-full">
-                  Precio base exacto
+                  Precio de referencia exacto
                 </span>
                             )}
                         </div>
@@ -737,7 +904,7 @@ export function RegistroServicioRealizado() {
                     {insumosSeleccionados.length > 0 && (
                         <div className="space-y-2 border-t border-arena pt-3">
                             <p className="text-xs font-semibold text-carbon">Productos seleccionados</p>
-                            {insumosSeleccionados.map(({ producto, cantidad }) => (
+                            {insumosSeleccionados.map(({ producto, cantidad, tipoUso }) => (
                                 <div
                                     key={producto.idProducto}
                                     className="flex items-center justify-between gap-3 rounded-lg border border-arena bg-marfil p-3"
@@ -747,6 +914,24 @@ export function RegistroServicioRealizado() {
                                         <p className="text-[11px] text-cafe">
                                             {cantidad} de {producto.stockActual} disponible(s)
                                         </p>
+                                        <p className="text-[11px] text-cafe">
+                                            Precio de venta: ${(producto.precioVenta ?? 0).toFixed(2)}
+                                        </p>
+                                        <label className="sr-only" htmlFor={`tipo-uso-${producto.idProducto}`}>
+                                            Tipo de uso de {producto.nombre}
+                                        </label>
+                                        <select
+                                            id={`tipo-uso-${producto.idProducto}`}
+                                            value={tipoUso}
+                                            onChange={(event) => cambiarTipoUso(
+                                                producto.idProducto,
+                                                event.target.value === 'VENTA' ? 'VENTA' : 'INSUMO'
+                                            )}
+                                            className="mt-1 min-h-[30px] w-full max-w-[140px] rounded-md border border-arena bg-crema px-2 text-[11px] text-carbon"
+                                        >
+                                            <option value="INSUMO">Insumo</option>
+                                            <option value="VENTA">Venta</option>
+                                        </select>
                                         {producto.categoria === 'TINTE' && producto.tono && (
                                             <p className="text-[11px] text-cafe">Tono {producto.tono}</p>
                                         )}
