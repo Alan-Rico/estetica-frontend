@@ -23,7 +23,7 @@ import {
     Minus,
     X as XIcon,
 } from 'lucide-react';
-import type { Html5Qrcode } from 'html5-qrcode';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
 import {
     buscarProductos,
     type CategoriaProducto,
@@ -136,11 +136,9 @@ export function RegistroServicioRealizado() {
     const [buscandoProductos, setBuscandoProductos] = useState(false);
     const [errorCatalogo, setErrorCatalogo] = useState('');
     const [camaraActiva, setCamaraActiva] = useState(false);
-    const [errorCamara, setErrorCamara] = useState('');
     const [error, setError] = useState('');
     const [exito, setExito] = useState('');
     const insumosRef = useRef<InsumoSeleccionado[]>([]);
-    const lecturaProcesadaRef = useRef(false);
 
     const getHeaders = () => ({
         Authorization: `Bearer ${(localStorage.getItem('token') ?? '').trim()}`,
@@ -243,6 +241,17 @@ export function RegistroServicioRealizado() {
         }
     }, [agregarInsumo]);
 
+    const handleCodigoEscaneado = useCallback((codigo: string) => {
+        setConsultaProducto('');
+        void buscarProductosCatalogo(codigo, 'TODOS').then((encontrado) => {
+            if (!encontrado) {
+                setErrorCatalogo(`No se encontró el código escaneado: ${codigo}`);
+            }
+        });
+    }, [buscarProductosCatalogo]);
+
+    const cerrarCamara = useCallback(() => setCamaraActiva(false), []);
+
     useEffect(() => {
         void Promise.resolve().then(() => buscarProductosCatalogo('', 'TODOS'));
     }, [buscarProductosCatalogo]);
@@ -295,109 +304,6 @@ export function RegistroServicioRealizado() {
         setInsumosSeleccionados(nuevosInsumos);
         setErrorCatalogo('');
     };
-
-    useEffect(() => {
-        if (!camaraActiva) {
-            return;
-        }
-
-        let desmontando = false;
-        let scanner: Html5Qrcode | null = null;
-        let inicioScanner: Promise<null> | null = null;
-
-        const detenerScanner = async () => {
-            if (!scanner) {
-                return;
-            }
-            if (inicioScanner) {
-                await inicioScanner.catch(() => undefined);
-            }
-            if (scanner.isScanning) {
-                await scanner.stop();
-            }
-            scanner.clear();
-        };
-
-        void Promise.resolve().then(async () => {
-            try {
-                const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
-                if (desmontando) {
-                    return;
-                }
-                scanner = new Html5Qrcode('servicio-camara-scanner', {
-                    verbose: false,
-                    formatsToSupport: [
-                        Html5QrcodeSupportedFormats.EAN_13,
-                        Html5QrcodeSupportedFormats.EAN_8,
-                        Html5QrcodeSupportedFormats.UPC_A,
-                        Html5QrcodeSupportedFormats.UPC_E,
-                        Html5QrcodeSupportedFormats.CODE_128,
-                        Html5QrcodeSupportedFormats.CODE_39,
-                        Html5QrcodeSupportedFormats.ITF,
-                    ],
-                });
-
-                if (!window.isSecureContext && window.location.hostname !== 'localhost') {
-                    throw new Error('La cámara requiere una conexión segura (HTTPS).');
-                }
-                if (!navigator.mediaDevices?.getUserMedia) {
-                    throw new Error('Este navegador no permite acceder a la cámara.');
-                }
-
-                const camaras = await Html5Qrcode.getCameras();
-                if (desmontando) {
-                    return;
-                }
-                if (camaras.length === 0) {
-                    setErrorCamara('No se encontró una cámara disponible en este dispositivo.');
-                    return;
-                }
-
-                lecturaProcesadaRef.current = false;
-                inicioScanner = scanner.start(
-                    { facingMode: 'environment' },
-                    { fps: 10, qrbox: { width: 280, height: 120 } },
-                    (codigo) => {
-                        if (desmontando || lecturaProcesadaRef.current) {
-                            return;
-                        }
-                        lecturaProcesadaRef.current = true;
-                        setCamaraActiva(false);
-                        setErrorCamara('');
-                        setConsultaProducto('');
-                        void buscarProductosCatalogo(codigo, 'TODOS').then((encontrado) => {
-                            if (!encontrado) {
-                                setErrorCatalogo(`No se encontró el código escaneado: ${codigo}`);
-                            }
-                        });
-                    },
-                    () => undefined
-                );
-                await inicioScanner;
-                if (desmontando) {
-                    await detenerScanner();
-                }
-            } catch (err) {
-                if (desmontando) {
-                    return;
-                }
-                const errorNombre = err instanceof Error ? err.name : '';
-                const detalle = err instanceof Error ? err.message : '';
-                setErrorCamara(
-                    errorNombre === 'NotAllowedError' || /permission|denied/i.test(detalle)
-                        ? 'Se negó el permiso para usar la cámara. Habilítalo en el navegador e inténtalo de nuevo.'
-                        : detalle || 'No se pudo iniciar la cámara. Verifica que esté disponible y no esté en uso.'
-                );
-            }
-        });
-
-        return () => {
-            desmontando = true;
-            void detenerScanner().catch((err: unknown) => {
-                console.error('No se pudo detener correctamente el escáner:', err);
-            });
-        };
-    }, [camaraActiva, buscarProductosCatalogo]);
 
     const handleSeleccionarServicio = (idStr: string) => {
         setServicioIdSeleccionado(idStr);
@@ -809,10 +715,7 @@ export function RegistroServicioRealizado() {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setErrorCamara('');
-                                    setCamaraActiva((activa) => !activa);
-                                }}
+                                onClick={() => setCamaraActiva((activa) => !activa)}
                                 aria-label={camaraActiva ? 'Cerrar cámara' : 'Escanear con cámara'}
                                 title={camaraActiva ? 'Cerrar cámara' : 'Escanear con cámara'}
                                 className={`w-11 min-h-[42px] shrink-0 rounded-lg border flex items-center justify-center transition-colors ${
@@ -826,31 +729,11 @@ export function RegistroServicioRealizado() {
                         </div>
                     </div>
 
-                    {(camaraActiva || errorCamara) && (
-                        <div className="rounded-lg border border-arena bg-marfil p-3 space-y-2">
-                            {camaraActiva && (
-                                <>
-                                    <div className="flex items-center justify-between gap-3">
-                                        <p className="text-xs font-medium text-carbon">Escáner de código de barras</p>
-                                        <button
-                                            type="button"
-                                            onClick={() => setCamaraActiva(false)}
-                                            className="text-xs text-cafe hover:text-carbon"
-                                        >
-                                            Cerrar visor
-                                        </button>
-                                    </div>
-                                    <div
-                                        id="servicio-camara-scanner"
-                                        className="w-full overflow-hidden rounded-md"
-                                    />
-                                </>
-                            )}
-                            {errorCamara && (
-                                <p className="text-xs text-vino" role="alert">{errorCamara}</p>
-                            )}
-                        </div>
-                    )}
+                    <BarcodeScannerModal
+                        open={camaraActiva}
+                        onClose={cerrarCamara}
+                        onScan={handleCodigoEscaneado}
+                    />
 
                     {errorCatalogo && (
                         <p className="text-xs text-vino" role="alert">{errorCatalogo}</p>
